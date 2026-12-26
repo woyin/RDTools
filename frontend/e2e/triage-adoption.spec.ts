@@ -56,6 +56,10 @@ async function seedAndOpen(page: Page, request: APIRequestContext, token: string
   });
   await page.goto(`/work-items?focus=${item.id}`);
   await expect(page.getByTestId('detail-title-input')).toHaveValue(item.title);
+  // E19: the AI panel mounts only after its section is expanded.
+  await page.getByTestId('detail-section-toggle-ai').click();
+  await expect(page.getByTestId('detail-section-toggle-ai')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('detail-ai-placeholder')).toBeVisible();
   return { epic, component, item };
 }
 

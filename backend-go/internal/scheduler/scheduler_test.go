@@ -19,7 +19,7 @@ func TestWindowsAndValidation(t *testing.T) {
 	if window.Format(time.RFC3339) != "2026-09-28T16:00:00Z" {
 		t.Fatal(window)
 	}
-	for _, kind := range []string{DailySnapshot, AIHealth, WorkspaceSweep} {
+	for _, kind := range []string{DailySnapshot, AIHealth, WorkspaceSweep, AnomalyScan} {
 		w := Day(now)
 		if kind == WorkspaceSweep {
 			w = window
@@ -93,7 +93,7 @@ func TestPostgresScheduler(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	n, e := TickTx(ctx, tx, now, 3)
-	if e != nil || n != 10 {
+	if e != nil || n != 11 {
 		t.Fatal(n, e)
 	}
 	loser, e := other.Begin(ctx)
@@ -113,7 +113,7 @@ func TestPostgresScheduler(t *testing.T) {
 		t.Fatal("dedup", n, e)
 	}
 	var count int
-	if e = c.QueryRow(ctx, "SELECT count(*) FROM execution_jobs").Scan(&count); e != nil || count != 10 {
+	if e = c.QueryRow(ctx, "SELECT count(*) FROM execution_jobs").Scan(&count); e != nil || count != 11 {
 		t.Fatal(count, e)
 	}
 	if e = c.QueryRow(ctx, "SELECT count(*) FROM automation_runs WHERE status='pending' AND rule_version=2 AND source_ref='weekly_report:2026-09-21:2026-09-27'").Scan(&count); e != nil || count != 1 {
@@ -144,7 +144,7 @@ func TestPostgresScheduler(t *testing.T) {
 		t.Fatal("invalid rule silently succeeded")
 	}
 	tx.Rollback(ctx)
-	if e = c.QueryRow(ctx, "SELECT count(*) FROM execution_jobs").Scan(&count); e != nil || count != 11 {
+	if e = c.QueryRow(ctx, "SELECT count(*) FROM execution_jobs").Scan(&count); e != nil || count != 12 {
 		t.Fatal("partial tick", count, e)
 	}
 	// A standalone preexisting run conflict rolls back only its new job.

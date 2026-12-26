@@ -32,7 +32,7 @@ func TestAuditLogs(t *testing.T) {
 		t.Fatal(err)
 	}
 	var id string
-	if err := h.Pool.QueryRow(ctx, `INSERT INTO audit_logs (id,user_id,action,entity_type,entity_id,created_at) VALUES (gen_random_uuid(),$1::uuid,'full_go.test','work_item',$2,'2026-01-02') RETURNING id::text`, h.UserID, h.ItemID).Scan(&id); err != nil {
+	if err := h.Pool.QueryRow(ctx, `INSERT INTO audit_logs (id,user_id,action,entity_type,entity_id,actor_type,created_at) VALUES (gen_random_uuid(),$1::uuid,'full_go.test','work_item',$2,'service','2026-01-02') RETURNING id::text`, h.UserID, h.ItemID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	list := do("/api/v1/audit-logs/?action=full_go.test&user_id=" + h.UserID + "&date_from=2026-01-01&date_to=2026-01-03")
@@ -43,7 +43,7 @@ func TestAuditLogs(t *testing.T) {
 	if err := json.Unmarshal(list.Body.Bytes(), &rows); err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 1 || rows[0].ID != id || rows[0].Changes != nil || rows[0].CreatedAt != "2026-01-02T00:00:00" {
+	if len(rows) != 1 || rows[0].ID != id || rows[0].Changes != nil || rows[0].ActorType != "service" || rows[0].CreatedAt != "2026-01-02T00:00:00" {
 		t.Fatalf("rows: %+v", rows)
 	}
 	detail := do("/api/v1/audit-logs/" + id)
@@ -54,8 +54,8 @@ func TestAuditLogs(t *testing.T) {
 	if err := json.Unmarshal(detail.Body.Bytes(), &row); err != nil {
 		t.Fatal(err)
 	}
-	if row.ID != id {
-		t.Fatalf("detail ID %s", row.ID)
+	if row.ID != id || row.ActorType != "service" {
+		t.Fatalf("detail row %+v", row)
 	}
 	if w := do("/api/v1/audit-logs/11111111-1111-4111-8111-111111111111"); w.Code != 404 {
 		t.Fatalf("missing: %d", w.Code)

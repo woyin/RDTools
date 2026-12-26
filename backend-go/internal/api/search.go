@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -96,6 +97,10 @@ func (s *Server) rqlSearchWorkItems(w http.ResponseWriter, r *http.Request) {
 		s.writeRQLFailure(w, err)
 		return
 	}
+	if err := s.scopeRQLToOrganization(r.Context(), user, compiled); err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
 	offset := (body.Page - 1) * body.PageSize
 	total, items, err := s.store.SearchWorkItemsRQL(r.Context(), compiled.Where, compiled.Args, compiled.Order, body.PageSize, offset)
 	if err != nil {
@@ -123,6 +128,25 @@ func (s *Server) writeRQLFailure(w http.ResponseWriter, err error) {
 		return
 	}
 	s.writeWorkItemError(w, err)
+}
+
+// scopeRQLToOrganization appends the strict-organization row filter to a
+// cross-project RQL query. RQL search and export take no project_id, so the
+// visibility clause alone would let a member of two organizations read the
+// other tenant's work items (and unattributed items) under strict isolation.
+// An empty organization (administrator or non-strict deployment) leaves the
+// compiled query untouched.
+func (s *Server) scopeRQLToOrganization(ctx context.Context, user store.User, compiled *rql.Compiled) error {
+	org, err := s.store.OrgScope(ctx, principal(user))
+	if err != nil {
+		return err
+	}
+	if org == "" {
+		return nil
+	}
+	compiled.Args = append(compiled.Args, org)
+	compiled.Where = "(" + compiled.Where + ") AND w.project_id IN (SELECT pr.id FROM projects pr WHERE pr.organization_id=$" + strconv.Itoa(len(compiled.Args)) + "::uuid)"
+	return nil
 }
 
 func asRqlError(err error, target **rql.Error) bool {
@@ -154,6 +178,10 @@ func (s *Server) rqlSearchExport(w http.ResponseWriter, r *http.Request) {
 	compiled, err := rql.Compile(query, rql.Scope{UserID: user.ID, IsAdmin: user.Role == "admin"})
 	if err != nil {
 		s.writeRQLFailure(w, err)
+		return
+	}
+	if err := s.scopeRQLToOrganization(r.Context(), user, compiled); err != nil {
+		s.writeWorkItemError(w, err)
 		return
 	}
 	content, err := s.store.SearchRQLCSV(r.Context(), compiled.Where, compiled.Args, compiled.Order, 10000)
@@ -258,6 +286,10 @@ func (s *Server) globalSearch(w http.ResponseWriter, r *http.Request) {
 		s.writeWorkItemError(w, err)
 		return
 	}
+	if err := s.store.EnsureProjectOrgAccess(r.Context(), principal(user), projectID); err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
 	entityTypes := []string{}
 	if raw := params.Get("entity_types"); raw != "" {
 		for _, candidate := range strings.Split(raw, ",") {
@@ -325,6 +357,10 @@ func (s *Server) quickSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.EnsureProjectPermission(r.Context(), s.poolQuerier(), principal(user),
 		&projectID, authz.ResourceAnalytics, authz.ActionView); err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
+	if err := s.store.EnsureProjectOrgAccess(r.Context(), principal(user), projectID); err != nil {
 		s.writeWorkItemError(w, err)
 		return
 	}

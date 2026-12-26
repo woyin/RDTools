@@ -297,6 +297,34 @@ func (s *Store) doneStatusKeys(ctx context.Context, q Querier, projectID string)
 	return keys, nil
 }
 
+// resolveNextSprint validates where unfinished memberships go and loads the
+// target sprint for the complete-sprint transition.
+func (s *Store) resolveNextSprint(
+	ctx context.Context, tx pgx.Tx, sprint Sprint, moveUnfinished string, nextSprintID *string,
+) (*Sprint, error) {
+	switch moveUnfinished {
+	case "next_sprint":
+		if nextSprintID == nil || *nextSprintID == "" {
+			return nil, RuleError{Status: 422, Detail: "请选择承接未完成事项的下一个迭代"}
+		}
+		candidate, err := scanSprintRow(tx.QueryRow(ctx, sprintSelect+` WHERE s.id = $1::uuid`, *nextSprintID))
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && candidate.ProjectID != sprint.ProjectID) {
+			return nil, RuleError{Status: 422, Detail: "下一个迭代必须属于同一项目"}
+		}
+		if err != nil {
+			return nil, err
+		}
+		if candidate.Status != SprintPlanning && candidate.Status != SprintActive {
+			return nil, RuleError{Status: 422, Detail: "下一个迭代必须是规划中或进行中的迭代"}
+		}
+		return &candidate, nil
+	case "backlog":
+		return nil, nil
+	default:
+		return nil, RuleError{Status: 422, Detail: "未完成事项只能移到 backlog 或下一个迭代"}
+	}
+}
+
 // CompleteSprint ports complete_sprint: settle unfinished memberships, write
 // today's snapshot, and close the sprint in one transaction.
 func (s *Store) CompleteSprint(
@@ -317,26 +345,9 @@ func (s *Store) CompleteSprint(
 	if sprint.Status != SprintActive {
 		return SprintOutcome{}, RuleError{Status: 409, Detail: "只有进行中的迭代可以完成"}
 	}
-	var nextSprint *Sprint
-	switch moveUnfinished {
-	case "next_sprint":
-		if nextSprintID == nil || *nextSprintID == "" {
-			return SprintOutcome{}, RuleError{Status: 422, Detail: "请选择承接未完成事项的下一个迭代"}
-		}
-		candidate, err := scanSprintRow(tx.QueryRow(ctx, sprintSelect+` WHERE s.id = $1::uuid`, *nextSprintID))
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && candidate.ProjectID != sprint.ProjectID) {
-			return SprintOutcome{}, RuleError{Status: 422, Detail: "下一个迭代必须属于同一项目"}
-		}
-		if err != nil {
-			return SprintOutcome{}, err
-		}
-		if candidate.Status != SprintPlanning && candidate.Status != SprintActive {
-			return SprintOutcome{}, RuleError{Status: 422, Detail: "下一个迭代必须是规划中或进行中的迭代"}
-		}
-		nextSprint = &candidate
-	case "backlog":
-	default:
-		return SprintOutcome{}, RuleError{Status: 422, Detail: "未完成事项只能移到 backlog 或下一个迭代"}
+	nextSprint, err := s.resolveNextSprint(ctx, tx, sprint, moveUnfinished, nextSprintID)
+	if err != nil {
+		return SprintOutcome{}, err
 	}
 
 	items, err := s.sprintItemsWithWorkItem(ctx, tx, sprintID)
@@ -367,6 +378,12 @@ func (s *Store) CompleteSprint(
 	}
 	if _, err := tx.Exec(ctx, `UPDATE sprints SET status = $2, updated_at = now() WHERE id = $1::uuid`,
 		sprintID, SprintCompleted); err != nil {
+		return SprintOutcome{}, err
+	}
+	// Bind the sprint_closed AI retrospective intents inside the closure
+	// transaction so a rolled-back completion cannot leave orphaned jobs and a
+	// retried closure cannot duplicate them (dedupe key = rule+version+sprint).
+	if _, err := s.EnqueueSprintClosedAutomationTx(ctx, tx, sprint.ProjectID, sprintID, &p.UserID); err != nil {
 		return SprintOutcome{}, err
 	}
 	if sprintCompleteHook != nil {

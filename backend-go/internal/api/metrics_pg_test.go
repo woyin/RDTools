@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -21,7 +22,7 @@ func TestMetricsDefectPG(t *testing.T) {
 		return projectCRUDObjectResult(t, w)
 	}
 	prefix := "/api/v1/metrics/projects/" + h.ProjectID + "/"
-	for _, kind := range []string{"cycle-time", "lead-time", "throughput", "wip", "bottlenecks", "dashboard", "dora", "quality-trends", "ai-efficiency", "git-metrics", "cicd-metrics", "velocity-trend", "anomalies", "delivery-prediction"} {
+	for _, kind := range []string{"cycle-time", "lead-time", "throughput", "wip", "bottlenecks", "dashboard", "dora", "quality-trends", "ai-efficiency", "git-metrics", "cicd-metrics", "velocity-trend", "delivery-prediction"} {
 		v := do(prefix + kind)
 		if kind == "lead-time" {
 			if v["summary"].(map[string]any)["avg"].(float64) < 47.9 {
@@ -40,6 +41,11 @@ func TestMetricsDefectPG(t *testing.T) {
 		if kind == "defect-trend" && len(v["trend"].([]any)) != 31 {
 			t.Fatal(v)
 		}
+	}
+	w := projectCRUDRequest(h, h.Token, "GET", prefix+"anomalies", nil)
+	projectCRUDExpect(t, w, 200)
+	if !strings.HasPrefix(strings.TrimSpace(w.Body.String()), "[") {
+		t.Fatalf("anomalies must return a persisted array: %s", w.Body.String())
 	}
 	do("/api/v1/metrics/work-items/" + h.ItemID + "/cycle-time")
 	do("/api/v1/metrics/work-items/" + h.ItemID + "/flow-stages")

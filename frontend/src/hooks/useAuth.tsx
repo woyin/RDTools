@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, createContext, useContext, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useRef, createContext, useContext, type ReactNode } from 'react';
 import { authApi } from '../api/client';
+import { hasPendingOidcHandoff } from '../lib/oidcHandoff';
 
 interface AuthUser {
   role?: string;
@@ -31,10 +32,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       const res = await authApi.me();
+      // P07: a session that was replaced while /auth/me was in flight (e.g. the
+      // revoked pre-rebind JWT racing a fresh OIDC handoff session) must not
+      // overwrite the newer user or cache.
+      if (localStorage.getItem('token') !== token) return;
       setUser(res.data as AuthUser);
       // Cache user info in localStorage for instant display
       localStorage.setItem('user', JSON.stringify(res.data));
     } catch {
+      if (localStorage.getItem('token') !== token) return;
       setUser(null);
       localStorage.removeItem('user');
       localStorage.removeItem('token');
@@ -43,7 +49,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Captured during render, before the login screen's effect strips the
+  // #oidc_handoff fragment: on a handoff landing the stored token is the
+  // previous (revoked) session and must never be used for /auth/me.
+  const pendingHandoff = useRef(hasPendingOidcHandoff());
+
   useEffect(() => {
+    if (pendingHandoff.current) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      setUser(null);
+      setLoading(false);
+      return;
+    }
     // Try to load cached user first for instant display
     const cached = localStorage.getItem('user');
     if (cached) {

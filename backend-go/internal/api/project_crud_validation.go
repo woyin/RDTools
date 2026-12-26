@@ -126,7 +126,7 @@ func decodeProjectCRUDBody(w http.ResponseWriter, r *http.Request, kind string, 
 		return nil, false
 	}
 	out := map[string]any{}
-	fields := []string{"name", "key", "description", "status", "portfolio_id", "working_days", "block_on_dependencies"}
+	fields := []string{"name", "key", "description", "status", "portfolio_id", "working_days", "block_on_dependencies", "template_id"}
 	enums := projectCRUDStatuses
 	if kind == "milestone" {
 		fields = []string{"name", "description", "status", "due_date", "completed_at"}
@@ -145,7 +145,7 @@ func decodeProjectCRUDBody(w http.ResponseWriter, r *http.Request, kind string, 
 		if !exists || (create && name == "completed_at") {
 			continue
 		}
-		nullable := !create || name == "key" || name == "description" || name == "portfolio_id" || name == "due_date"
+		nullable := !create || name == "key" || name == "description" || name == "portfolio_id" || name == "due_date" || name == "template_id"
 		if nullable && isNull(value) {
 			out[name] = nil
 			continue
@@ -282,7 +282,7 @@ func projectCRUDText(w http.ResponseWriter, name string, value json.RawMessage, 
 		writeFieldErrors(w, fieldError{Type: "string_type", Loc: bodyLoc(name), Msg: "Input should be a valid string"})
 		return "", false
 	}
-	if name == "portfolio_id" || name == "team_id" {
+	if name == "portfolio_id" || name == "team_id" || name == "template_id" {
 		id, ok := projectCRUDUUID(text)
 		if !ok {
 			writeFieldErrors(w, uuidField(bodyLoc(name), text))

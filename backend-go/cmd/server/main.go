@@ -148,7 +148,12 @@ func runBackgroundRole(ctx context.Context, cfg config.Config, db *store.Store, 
 			defer close(integrationsDone)
 			runIntegrationDeliveries(integrationCtx, db, "scheduler-integrations")
 		}()
-		defer func() { stopIntegrations(); <-integrationsDone }()
+		interventionsDone := make(chan struct{})
+		go func() {
+			defer close(interventionsDone)
+			runInterventionScheduler(integrationCtx, db, time.Minute)
+		}()
+		defer func() { stopIntegrations(); <-integrationsDone; <-interventionsDone }()
 		poll := flags.Float64("poll-seconds", 60, "scheduler polling seconds")
 		catchUp := flags.Int("catch-up-days", 3, "daily intent catch-up window")
 		if err := flags.Parse(os.Args[2:]); err != nil {

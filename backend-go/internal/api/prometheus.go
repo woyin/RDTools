@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"sort"
@@ -107,7 +108,12 @@ func (m *prometheusMetrics) wrap(next http.Handler) http.Handler {
 }
 
 var metricDefinitions = map[string][2]string{
-	"active_connections": {"gauge", "Number of active client connections"}, "http_requests_total": {"counter", "Total number of HTTP requests received"}, "http_errors_total": {"counter", "Total number of HTTP error responses (4xx and 5xx)"}, "http_request_duration_seconds": {"histogram", "HTTP request duration in seconds"}, "http_request_size_bytes": {"histogram", "HTTP request body size in bytes"}, "http_response_size_bytes": {"histogram", "HTTP response body size in bytes"}, "unhandled_exceptions_total": {"counter", "Total number of unhandled exceptions"}, "db_slow_queries_total": {"counter", "Total number of slow database queries"}, "db_query_duration_seconds": {"histogram", "Database query duration in seconds"}, "ai_requests_total": {"counter", "Total number of AI provider requests"}, "ai_request_duration_seconds": {"histogram", "AI provider request duration in seconds"}, "ai_tokens_total": {"counter", "Total number of tokens consumed by AI providers"}}
+	"active_connections": {"gauge", "Number of active client connections"}, "http_requests_total": {"counter", "Total number of HTTP requests received"}, "http_errors_total": {"counter", "Total number of HTTP error responses (4xx and 5xx)"}, "http_request_duration_seconds": {"histogram", "HTTP request duration in seconds"}, "http_request_size_bytes": {"histogram", "HTTP request body size in bytes"}, "http_response_size_bytes": {"histogram", "HTTP response body size in bytes"}, "unhandled_exceptions_total": {"counter", "Total number of unhandled exceptions"}, "db_slow_queries_total": {"counter", "Total number of slow database queries"}, "db_query_duration_seconds": {"histogram", "Database query duration in seconds"}, "ai_requests_total": {"counter", "Total number of AI provider requests"}, "ai_request_duration_seconds": {"histogram", "AI provider request duration in seconds"}, "ai_tokens_total": {"counter", "Total number of tokens consumed by AI providers"},
+	"execution_jobs_pending":                {"gauge", "Number of pending durable execution jobs"},
+	"execution_jobs_oldest_pending_seconds": {"gauge", "Age in seconds of the oldest pending execution job"},
+	"execution_job_failures_total":          {"counter", "Total number of failed durable execution jobs"},
+	"redis_up":                              {"gauge", "Whether Redis answered PING (1 = up, 0 = down)"},
+	"db_response_seconds":                   {"gauge", "Database ping latency in seconds"}}
 
 func metricLabels(key metricKey, extra string) string {
 	labels := "endpoint=" + strconv.Quote(key.endpoint)
@@ -120,6 +126,32 @@ func metricLabels(key metricKey, extra string) string {
 	}
 	return "{" + labels + "}"
 }
+
+// runtimeGauges samples queue, Redis and database health for /metrics.
+type runtimeGauges struct {
+	pending, oldest, failures, redisUp, dbSeconds float64
+}
+
+func (s *Server) sampleRuntimeGauges(ctx context.Context) runtimeGauges {
+	out := runtimeGauges{}
+	sampleCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if s.store != nil {
+		if values, err := s.store.RuntimeMetrics(sampleCtx); err == nil {
+			out.pending = float64(values.Pending)
+			out.oldest = values.OldestPendingSeconds
+			out.failures = float64(values.Failures)
+			out.dbSeconds = values.DatabaseSeconds / 1000
+		}
+	}
+	if ok, _, _ := RedisProbe(sampleCtx, s.cfg.EventsRedisURL); ok {
+		out.redisUp = 1
+	}
+	return out
+}
+
+// prometheusEndpoint renders the process, HTTP, queue, Redis and database metrics
+// in Prometheus text format when metrics collection is enabled.
 func (s *Server) prometheusEndpoint(w http.ResponseWriter, r *http.Request) {
 	if !s.cfg.MetricsEnabled {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -128,6 +160,7 @@ func (s *Server) prometheusEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	gauges := s.sampleRuntimeGauges(r.Context())
 	m := &s.metrics
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -148,6 +181,16 @@ func (s *Server) prometheusEndpoint(w http.ResponseWriter, r *http.Request) {
 		switch name {
 		case "active_connections":
 			fmt.Fprintf(w, "active_connections %d\n", m.active)
+		case "execution_jobs_pending":
+			fmt.Fprintf(w, "execution_jobs_pending %g\n", gauges.pending)
+		case "execution_jobs_oldest_pending_seconds":
+			fmt.Fprintf(w, "execution_jobs_oldest_pending_seconds %g\n", gauges.oldest)
+		case "execution_job_failures_total":
+			fmt.Fprintf(w, "execution_job_failures_total %g\n", gauges.failures)
+		case "redis_up":
+			fmt.Fprintf(w, "redis_up %g\n", gauges.redisUp)
+		case "db_response_seconds":
+			fmt.Fprintf(w, "db_response_seconds %g\n", gauges.dbSeconds)
 		case "http_requests_total", "http_errors_total":
 			for _, key := range keys {
 				if name == "http_errors_total" && key.status < "400" {

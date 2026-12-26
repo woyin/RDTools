@@ -43,6 +43,12 @@ func (h projectReportDraftHandler) Validate(job Job) error {
 		if !reportJobUUID.MatchString(p.SprintID) || p.DateFrom != "" || p.DateTo != "" {
 			return invalid
 		}
+	case "pilot":
+		from, fromErr := time.Parse(time.DateOnly, p.DateFrom)
+		to, toErr := time.Parse(time.DateOnly, p.DateTo)
+		if fromErr != nil || toErr != nil || to.Before(from) || p.SprintID != "" || to.Sub(from) > 366*24*time.Hour {
+			return invalid
+		}
 	default:
 		return invalid
 	}
@@ -85,7 +91,11 @@ func (h projectReportDraftHandler) Execute(ctx context.Context, job Job) error {
 		return err
 	}
 	usage := store.AIUsageInput{ProjectID: request.ProjectID, UserID: &request.UserID, SubjectID: &job.ID, TaskType: "project_report_draft", FeatureID: "report.draft", PromptVersion: "project-report.v1"}
-	messages := []ai.Message{{Role: "system", Content: "生成中文项目报告。只依据输入。返回 JSON，包含 summary、highlights、risks、next_steps。每个条目包含 text 和 work_item_ids，引用输入 references 中的事项。数字必须通过占位符引用，例如 {{period.start}} 或 {{metrics.<指标路径>}}。"}, {Role: "user", Content: string(raw)}}
+	systemPrompt := "生成中文项目报告。只依据输入。返回 JSON，包含 summary、highlights、risks、next_steps。每个条目包含 text 和 work_item_ids，引用输入 references 中的事项。数字必须通过占位符引用，例如 {{period.start}} 或 {{metrics.<指标路径>}}。"
+	if request.ReportType == "pilot" {
+		systemPrompt = "生成中文 AI 试点报告。只依据输入，综合 metrics.pilot 治理指标与 metrics.finops 成本、人工投入、返工与收益四段。返回 JSON，包含 summary、highlights、risks、next_steps。每个条目包含 text 和 work_item_ids，引用输入 references 中的事项。数字必须通过占位符引用，例如 {{period.start}} 或 {{metrics.finops.cost_status}}；缺失值（null）不得写成零。"
+	}
+	messages := []ai.Message{{Role: "system", Content: systemPrompt}, {Role: "user", Content: string(raw)}}
 	attempts := []map[string]any{}
 	var narrative map[string]any
 	for i := 1; i <= 2; i++ {

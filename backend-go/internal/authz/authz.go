@@ -69,7 +69,21 @@ const (
 	ResourceDashboards   = "dashboards"
 	ResourceRepositories = "repositories"
 	ResourceCodeAgent    = "code_agent"
+	// ResourceProcessTemplates covers enterprise process templates (E22).
+	ResourceProcessTemplates = "process_templates"
+	// ResourceTeamNorms covers team-level norm overrides (E22).
+	ResourceTeamNorms = "team_norms"
+	// ResourceAIFinOps covers cost, labor and benefit figures (E25). It is
+	// explicit-only: no default cell grants it, not even to a project owner.
+	ResourceAIFinOps = "ai_finops"
 )
+
+// ExplicitOnlyResources lists resources whose default matrix grants nobody.
+// Access needs a platform administrator or a stored role_permissions grant.
+var ExplicitOnlyResources = []string{ResourceAIFinOps}
+
+// IsExplicitOnly reports whether a resource denies every default cell.
+func IsExplicitOnly(resource string) bool { return contains(ExplicitOnlyResources, resource) }
 
 // Resources lists every resource in matrix order.
 var Resources = []string{
@@ -77,7 +91,8 @@ var Resources = []string{
 	ResourceTesting, ResourceReleases, ResourceApprovals, ResourceAnalytics,
 	ResourceSettings, ResourceAttachments, ResourceIntegrations, ResourceWorkItems,
 	ResourceSprints, ResourceComments, ResourceInteractions, ResourceDashboards,
-	ResourceRepositories, ResourceCodeAgent,
+	ResourceRepositories, ResourceCodeAgent, ResourceProcessTemplates,
+	ResourceTeamNorms, ResourceAIFinOps,
 }
 
 // Permission actions, in the reference enum order.
@@ -156,12 +171,21 @@ func ProjectRole(ctx context.Context, q Querier, p Principal, projectID *string)
 
 // DefaultAllowed is the built-in matrix cell used when no override row exists.
 func DefaultAllowed(role, resource, action string) bool {
+	if IsExplicitOnly(resource) {
+		return false
+	}
 	switch role {
 	case RoleOwner:
 		return true
 	case RoleAdmin:
+		if (resource == ResourceProcessTemplates || resource == ResourceTeamNorms) && action == ActionAdminister {
+			return false
+		}
 		return action != ActionAdminister || resource != ResourceSettings
 	case RoleMember:
+		if resource == ResourceProcessTemplates || resource == ResourceTeamNorms {
+			return action == ActionView
+		}
 		return (action == ActionView || action == ActionCreate || action == ActionEdit) &&
 			resource != ResourceSettings && resource != ResourceApprovals
 	default:
@@ -175,6 +199,9 @@ func DefaultAllowed(role, resource, action string) bool {
 func Allowed(
 	ctx context.Context, q Querier, p Principal, projectID *string, resource, action string,
 ) (bool, error) {
+	if IsExplicitOnly(resource) {
+		return explicitAllowed(ctx, q, p, projectID, resource, action)
+	}
 	role, err := ProjectRole(ctx, q, p, projectID)
 	if errors.Is(err, ErrProjectNotFound) {
 		// A project that does not exist has no role for anyone, so the guard
@@ -202,6 +229,44 @@ func Allowed(
 		verdict = *allowed
 	}
 	return verdict, nil
+}
+
+// explicitAllowed answers a resource whose default cell grants nobody: a
+// platform administrator or a stored role_permissions row is the only way in,
+// and the owner shortcut does not apply.
+func explicitAllowed(
+	ctx context.Context, q Querier, p Principal, projectID *string, resource, action string,
+) (bool, error) {
+	if p.IsAdmin {
+		return true, nil
+	}
+	if projectID == nil {
+		return false, ErrNotProjectMember
+	}
+	role, err := ProjectRole(ctx, q, p, projectID)
+	if errors.Is(err, ErrProjectNotFound) {
+		return false, ErrNotProjectMember
+	}
+	if err != nil {
+		return false, err
+	}
+	if role == "" {
+		return false, ErrNotProjectMember
+	}
+	var allowed *bool
+	err = q.QueryRow(ctx,
+		`SELECT allowed FROM role_permissions WHERE project_id = $1::uuid AND role = $2 AND resource = $3 AND action = $4`,
+		*projectID, role, resource, action).Scan(&allowed)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
+	}
+	return allowed != nil && *allowed, nil
+}
+
+// CanViewFinOps is the FinOps read guard: a platform administrator or a stored
+// ai_finops grant, never a plain project owner.
+func CanViewFinOps(ctx context.Context, q Querier, p Principal, projectID *string) error {
+	return EnsureProjectPermission(ctx, q, p, projectID, ResourceAIFinOps, ActionView)
 }
 
 // EnsureProjectPermission is the guard every project-scoped gate calls.
@@ -247,6 +312,64 @@ func CellID(projectID *string, role, resource, action string) string {
 	sum[6] = (sum[6] & 0x0f) | 0x50
 	sum[8] = (sum[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", sum[0:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16])
+}
+
+// NoOrganizationScope is the sentinel scope a non-administrator without an
+// organization receives once any organization enforces strict isolation. It is
+// a valid UUID that matches no organization_id, so every row filter fails closed
+// instead of silently disabling isolation for accounts with a NULL organization.
+const NoOrganizationScope = "00000000-0000-0000-0000-000000000000"
+
+// OrganizationScope resolves the organization a caller is confined to.
+//
+//   - "" (no filter): a platform administrator, or any caller while no
+//     organization enforces strict isolation.
+//   - a real organization id: the caller is confined to that organization.
+//     Members of a strict organization always are; once any organization is
+//     strict, a member of a portfolio_logical organization is confined to its
+//     own organization too, so a "normal" tenant can never reach a strict
+//     tenant's rows just because its own mode is relaxed.
+//   - NoOrganizationScope: a non-admin without an organization while at least
+//     one organization is strict. The sentinel matches no organization_id, so
+//     every row filter fails closed.
+func OrganizationScope(ctx context.Context, q Querier, p Principal) (string, error) {
+	if p.IsAdmin {
+		return "", nil
+	}
+	var orgID, mode string
+	err := q.QueryRow(ctx,
+		`SELECT o.id::text, o.isolation_mode FROM users u JOIN organizations o ON o.id = u.organization_id WHERE u.id = $1::uuid`,
+		p.UserID).Scan(&orgID, &mode)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		// The caller belongs to no organization: decided below.
+	case err != nil:
+		return "", err
+	case mode == "strict":
+		return orgID, nil
+	}
+	var strict bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM organizations WHERE isolation_mode = 'strict')`).Scan(&strict); err != nil {
+		return "", err
+	}
+	if !strict {
+		return "", nil
+	}
+	if orgID == "" {
+		return NoOrganizationScope, nil
+	}
+	return orgID, nil
+}
+
+// OrganizationClause renders the row filter for a strict organization scope.
+// column is a qualified uuid column such as "pr.organization_id" and ref binds
+// the organization id, for example "$4". An empty column means no filter.
+func OrganizationClause(column, ref string) string {
+	if column == "" {
+		return ""
+	}
+	quoted := strings.ReplaceAll(ref, "%", "%%")
+	return "(" + column + " = " + quoted + "::uuid)"
 }
 
 // VisibilityClause renders the row filter that limits a non-admin to items

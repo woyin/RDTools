@@ -118,6 +118,19 @@ func (s *Server) Handler() http.Handler {
 	s.RegisterAISDLCRoutes(mux)
 	s.RegisterAISearchRoutes(mux)
 	s.RegisterAIAgentsRoutes(mux)
+	s.RegisterAIGovernanceRoutes(mux)
+	s.RegisterWave2GovernanceRoutes(mux)
+	s.RegisterGenericAutomationRoutes(mux)
+	s.RegisterAIPlatformRoutes(mux)
+	s.RegisterProcessTemplatesRoutes(mux)
+	s.RegisterTeamNormsRoutes(mux)
+	s.RegisterSCIMRoutes(mux)
+	s.RegisterSCIMGroupMappingRoutes(mux)
+	s.RegisterOrganizationRoutes(mux)
+	s.RegisterOrgBackfillRoutes(mux)
+	s.RegisterAIFinOpsRoutes(mux)
+	s.RegisterAgentTraceRoutes(mux)
+	s.RegisterSystemHealthRoutes(mux)
 	s.RegisterCodeAgentRoutes(mux)
 	s.RegisterTraceabilityRoutes(mux)
 	s.RegisterImportExportRoutes(mux)
@@ -184,8 +197,13 @@ func (s *Server) Handler() http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/v1/") {
 			tail := strings.TrimPrefix(r.URL.Path, "/api/v1/")
 			if tail != "" && !strings.Contains(tail, "/") {
-				r.URL.Path += "/"
-				r.URL.RawPath = ""
+				// Exact-match patterns (e.g. GET /api/v1/agent-runs) must win over
+				// the bare-resource normalization; keep the trailing-slash rewrite
+				// for subtree patterns that would otherwise redirect.
+				if _, pattern := mux.Handler(r); pattern != r.Method+" "+r.URL.Path {
+					r.URL.Path += "/"
+					r.URL.RawPath = ""
+				}
 			}
 		}
 		// by-key overlaps literal per-item tails in Go ServeMux; route its fixed

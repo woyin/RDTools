@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { KeyRound, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import useAuth from '../hooks/useAuth';
 import { authApi } from '../api/client';
+import OAuthRebindPanel from '../components/OAuthRebindPanel';
 
 type ChangePasswordForm = {
   current_password: string;
@@ -158,6 +159,12 @@ export default function AccountSettings() {
           </div>
         </form>
       </div>
+
+      {!mustChange && (
+        <div className="mt-6">
+          <OAuthRebindPanel />
+        </div>
+      )}
     </div>
   );
 }

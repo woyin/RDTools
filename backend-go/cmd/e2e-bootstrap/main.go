@@ -157,6 +157,27 @@ func run(ctx context.Context, dir string, port int) (runErr error) {
 	}
 
 	cfg.ListenAddr = listener.Addr().String()
+	if e2eOIDCEnabled() {
+		frontendBase := strings.TrimRight(strings.TrimSpace(os.Getenv("E2E_FRONTEND_URL")), "/")
+		if frontendBase == "" {
+			frontendBase = "http://127.0.0.1:3100"
+		}
+		redirectURI := frontendBase + "/api/v1/auth/oauth/oidc/callback"
+		idp, err := startE2EOIDCIdP(redirectURI)
+		if err != nil {
+			return fmt.Errorf("start E2E OIDC IdP: %w", err)
+		}
+		defer idp.close()
+		cfg.OAuth.OIDCClientID = e2eOIDCClientID
+		cfg.OAuth.OIDCClientSecret = e2eOIDCClientSecret
+		cfg.OAuth.OIDCIssuer = idp.issuer
+		cfg.OAuth.OIDCAuthorizeURL = idp.issuer + "/authorize"
+		cfg.OAuth.OIDCTokenURL = idp.issuer + "/token"
+		cfg.OAuth.OIDCJWKSURL = idp.issuer + "/jwks"
+		cfg.OAuth.OIDCRedirectURI = redirectURI
+		cfg.OAuth.OIDCAllowLocalIDP = true
+		log.Printf("E2E OIDC IdP at %s", idp.issuer)
+	}
 	facts := state{Schema: schema, Port: port, BaseURL: "http://" + cfg.ListenAddr, PID: os.Getpid(), Admin: credentials{adminUsername, adminPassword}}
 	data, err := json.MarshalIndent(facts, "", "  ")
 	if err != nil {

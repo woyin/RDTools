@@ -266,3 +266,104 @@ func automationReportPlaceholderValue(v any) string {
 	}
 	return result
 }
+
+// prepareAutomationPilotReport builds the E26 AI pilot report draft plan from
+// the trailing pilot window; the metrics carry the governance summary plus the
+// E25 FinOps cost / labour / rework / benefit segment.
+func (s *Store) prepareAutomationPilotReport(ctx context.Context, tx pgx.Tx, p authz.Principal, project string, in automationJobInput) (automationDraftPlan, error) {
+	job := ProjectReportDraftJob{ReportType: "pilot", ProjectID: project, DateFrom: in.DateFrom, DateTo: in.DateTo}
+	from, to, err := job.ResolvePeriod(ctx, tx)
+	if err != nil {
+		return automationDraftPlan{}, err
+	}
+	fromText, toText := from.Format(time.DateOnly), to.Format(time.DateOnly)
+	expected := "pilot_report:" + fromText + ":" + toText
+	return s.prepareAutomationProjectReport(ctx, tx, p, project, "pilot", fromText, toText, "", expected, in)
+}
+
+// prepareAutomationRetrospectiveReport builds the E26 sprint retrospective
+// report draft plan for a closed sprint.
+func (s *Store) prepareAutomationRetrospectiveReport(ctx context.Context, tx pgx.Tx, p authz.Principal, project string, in automationJobInput) (automationDraftPlan, error) {
+	if !automationUUID(in.SprintID) {
+		return automationDraftPlan{}, fmt.Errorf("invalid retrospective sprint %q", in.SprintID)
+	}
+	job := ProjectReportDraftJob{ReportType: "retrospective", ProjectID: project, SprintID: in.SprintID}
+	from, to, err := job.ResolvePeriod(ctx, tx)
+	if err != nil {
+		return automationDraftPlan{}, err
+	}
+	expected := "sprint_closed:" + in.SprintID
+	return s.prepareAutomationProjectReport(ctx, tx, p, project, "retrospective", from.Format(time.DateOnly), to.Format(time.DateOnly), in.SprintID, expected, in)
+}
+
+// prepareAutomationProjectReport captures the same report inputs as the manual
+// report draft job and validates the generated narrative against them.
+func (s *Store) prepareAutomationProjectReport(ctx context.Context, tx pgx.Tx, p authz.Principal, project, reportType, from, to, sprintID, expectedSource string, in automationJobInput) (automationDraftPlan, error) {
+	var plan automationDraftPlan
+	if in.Source != expectedSource {
+		return plan, fmt.Errorf("invalid %s automation source %q", reportType, in.Source)
+	}
+	job := ProjectReportDraftJob{Kind: ProjectReportDraftAction, ProjectID: project, UserID: p.UserID, ReportType: reportType, SprintID: sprintID}
+	if reportType != "retrospective" {
+		job.DateFrom, job.DateTo = from, to
+	}
+	payload, _, err := s.ProjectReportInputs(ctx, p, job)
+	if err != nil {
+		return plan, err
+	}
+	metrics, _ := payload["metrics"].(map[string]any)
+	if metrics == nil {
+		metrics = map[string]any{}
+	}
+	references := []map[string]any{}
+	ids := []string{}
+	if refs, ok := payload["references"].([]any); ok {
+		for _, entry := range refs {
+			row, ok := entry.(map[string]any)
+			if !ok {
+				continue
+			}
+			references = append(references, row)
+			if id, ok := row["id"].(string); ok {
+				ids = append(ids, id)
+			}
+		}
+	}
+	asOf, _ := payload["as_of"].(string)
+	dateFrom, _ := payload["date_from"].(string)
+	dateTo, _ := payload["date_to"].(string)
+	values := map[string]any{"period.start": dateFrom, "period.end": dateTo, "period.as_of": asOf, "period.report_type": reportType}
+	automationReportPlaceholders("metrics", metrics, values, 0)
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	citations := make([]map[string]any, 0, min(20, len(references)))
+	for _, ref := range references[:min(20, len(references))] {
+		title, _ := ref["title"].(string)
+		citations = append(citations, map[string]any{"id": ref["id"], "label": automationReportNumber.ReplaceAllString(title, " "), "type": ref["type"], "status": ref["status"]})
+	}
+	task := "生成中文项目迭代复盘报告。引用指标必须使用 {{key}} 占位符。禁止在叙述中写未经核实的数字。每条结论须引用一个或多个提供的事项 ID。只输出 JSON。"
+	if reportType == "pilot" {
+		task = "生成中文 AI 试点报告。综合 metrics.pilot 治理指标与 metrics.finops 成本、人工投入、返工与收益四段；缺失值（null）不得写成零。引用指标必须使用 {{key}} 占位符。禁止在叙述中写未经核实的数字。每条结论须引用一个或多个提供的事项 ID。只输出 JSON。"
+	}
+	prompt, err := json.Marshal(map[string]any{"task": task, "placeholder_keys": keys, "references": citations, "output_schema": map[string]any{"summary": "text", "highlights": []any{map[string]any{"text": "text", "work_item_ids": []string{"id"}}}, "risks": []any{}, "next_steps": []any{}}})
+	if err != nil {
+		return plan, err
+	}
+	subject := in.Source
+	return automationDraftPlan{kind: "project_report", taskType: "project_report_" + reportType, mode: "live", promptVersion: "project-report.v1", subject: &subject, attempts: 2, maxTokens: 4096, messages: []ai.Message{{Role: "user", Content: string(prompt)}}, validate: func(content string) ([]byte, error) {
+		raw, err := ai.ParseJSONObject(content)
+		if err != nil {
+			return nil, err
+		}
+		narrative, err := normalizeAutomationReport(raw, values, ids)
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]any{"report_type": reportType, "date_from": dateFrom, "date_to": dateTo, "as_of": asOf, "metrics": metrics, "narrative": narrative, "references": references}
+		rawPayload, _, err := approvalManifestHash(out)
+		return []byte(rawPayload), err
+	}}, nil
+}

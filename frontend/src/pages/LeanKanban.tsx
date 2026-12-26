@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useState, useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 import {
   AlertTriangle, BarChart3, Clock, Columns,
   GripVertical, LayoutGrid, LineChart, Plus, RefreshCw,
@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { projectsApi } from '../api/client';
 import api from '../api/client';
+import { useProjectStream, type ProjectStreamEvent } from '../hooks/useProjectStream';
+import AdmissionDialog, { admissionFrom, type Admission } from '../components/AdmissionDialog';
 
 type Project = { id: string; name: string; key?: string };
 
@@ -14,6 +16,7 @@ type KanbanColumnT = {
   id: string;
   name: string;
   status_key: string;
+  statuses?: string[];
   color?: string;
   wip_limit?: number;
   current_wip?: number;
@@ -21,6 +24,10 @@ type KanbanColumnT = {
   is_done_column?: boolean;
   is_blocked_column?: boolean;
 };
+
+function containsStatus(column: KanbanColumnT, status: string) {
+  return column.statuses?.length ? column.statuses.includes(status) : column.status_key === status;
+}
 
 type Swimlane = {
   id: string;
@@ -65,6 +72,17 @@ export default function LeanKanban() {
   const [newBoardName, setNewBoardName] = useState('');
   const [activeTab, setActiveTab] = useState('board');
   const [moveMenuId, setMoveMenuId] = useState<string | null>(null);
+  const [admission, setAdmission] = useState<Admission | null>(null);
+
+  const selectedProjectRef = useRef(selectedProjectId);
+  const activeBoardRef = useRef(activeBoard);
+  useEffect(() => {
+    selectedProjectRef.current = selectedProjectId;
+    activeBoardRef.current = activeBoard;
+    setAdmission(null);
+    setMoveMenuId(null);
+  }, [selectedProjectId, activeBoard]);
+  const liveReloadTimer = useRef<number | null>(null);
 
   const loadProjects = useCallback(async () => {
     try {
@@ -76,38 +94,77 @@ export default function LeanKanban() {
 
   const loadBoards = useCallback(async () => {
     if (!selectedProjectId) return;
+    const projectId = selectedProjectId;
     try {
-      const res = await api.get('/kanban/boards', { params: { project_id: selectedProjectId } });
+      const res = await api.get('/kanban/boards', { params: { project_id: projectId } });
+      if (selectedProjectRef.current !== projectId) return;
       const bds = res.data || [];
       setBoards(bds);
-      if (bds.length) setActiveBoard((current) => current || bds[0].id);
-    } catch { setBoards([]); }
+      setActiveBoard((current) => (current && bds.some((b: Board) => b.id === current) ? current : bds[0]?.id ?? null));
+    } catch {
+      if (selectedProjectRef.current !== projectId) return;
+      setBoards([]);
+    }
   }, [selectedProjectId]);
 
   const loadBoardData = useCallback(async () => {
     if (!activeBoard) return;
+    const boardId = activeBoard;
     setLoading(true);
     try {
-      const res = await api.get(`/kanban/boards/${activeBoard}`);
+      const res = await api.get(`/kanban/boards/${boardId}`);
+      if (activeBoardRef.current !== boardId) return;
       setBoardData(res.data);
     } catch {
+      if (activeBoardRef.current !== boardId) return;
       setBoardData(null);
     } finally {
-      setLoading(false);
+      if (activeBoardRef.current === boardId) setLoading(false);
     }
   }, [activeBoard]);
 
   const loadMetrics = useCallback(async () => {
     if (!activeBoard) return;
+    const boardId = activeBoard;
     try {
-      const res = await api.get(`/kanban/boards/${activeBoard}/metrics`);
+      const res = await api.get(`/kanban/boards/${boardId}/metrics`);
+      if (activeBoardRef.current !== boardId) return;
       setMetrics(res.data);
-    } catch { setMetrics(null); }
+    } catch {
+      if (activeBoardRef.current !== boardId) return;
+      setMetrics(null);
+    }
   }, [activeBoard]);
 
   useEffect(() => { loadProjects(); }, [loadProjects]);
-  useEffect(() => { if (selectedProjectId) loadBoards(); }, [selectedProjectId, loadBoards]);
+  useEffect(() => {
+    setActiveBoard(null);
+    setBoardData(null);
+    setMetrics(null);
+    setBoards([]);
+    if (selectedProjectId) loadBoards();
+  }, [selectedProjectId, loadBoards]);
   useEffect(() => { if (activeBoard) { loadBoardData(); loadMetrics(); } }, [activeBoard, loadBoardData, loadMetrics]);
+
+  useProjectStream(selectedProjectId || null, {
+    onEvent: (event: ProjectStreamEvent) => {
+      if (event.entity_type !== 'work_item' && event.type !== 'work_item') return;
+      if (event.project_id && event.project_id !== selectedProjectRef.current) return;
+      if (liveReloadTimer.current) window.clearTimeout(liveReloadTimer.current);
+      liveReloadTimer.current = window.setTimeout(() => {
+        liveReloadTimer.current = null;
+        loadBoardData();
+        loadMetrics();
+      }, 400);
+    },
+  });
+  useEffect(
+    () => () => {
+      if (liveReloadTimer.current) window.clearTimeout(liveReloadTimer.current);
+      liveReloadTimer.current = null;
+    },
+    [selectedProjectId, activeBoard],
+  );
 
   const handleCreateBoard = async () => {
     if (!newBoardName) return;
@@ -125,14 +182,22 @@ export default function LeanKanban() {
       await api.post(`/kanban/boards/${activeBoard}/move`, { work_item_id: workItemId, to_column: toColumn });
       loadBoardData();
       loadMetrics();
-    } catch (err) { alert('移动失败: ' + ((err as { response?: { data?: { detail?: string } }; message?: string }).response?.data?.detail || (err as { message?: string }).message)); }
+    } catch (err) {
+      if (activeBoardRef.current !== activeBoard) return;
+      const gate = admissionFrom(err, workItemId);
+      if (gate) {
+        setAdmission(gate);
+      } else {
+        alert('移动失败: ' + ((err as { response?: { data?: { detail?: string } }; message?: string }).response?.data?.detail || (err as { message?: string }).message));
+      }
+    }
     setMoveMenuId(null);
   };
 
   const { columns = [], swimlanes = [], items = [] } = boardData || {};
 
   const getItemsForColumn = (col: KanbanColumnT, swimlane: Swimlane | null) => {
-    let filtered = items.filter(it => it.status === col.status_key);
+    let filtered = items.filter(it => containsStatus(col, it.status));
     if (swimlane) {
       if (swimlane.filter_priority) filtered = filtered.filter(it => it.priority === swimlane.filter_priority);
       if (swimlane.filter_type) filtered = filtered.filter(it => it.type === swimlane.filter_type);
@@ -179,6 +244,8 @@ export default function LeanKanban() {
         <MetricsView metrics={metrics} columns={columns} />
       )}
 
+      {admission && <AdmissionDialog key={admission.itemId} admission={admission} onClose={() => setAdmission(null)} />}
+
       {showCreateBoard && (
         <CreateBoardModal
           newBoardName={newBoardName}
@@ -208,7 +275,7 @@ function HeaderControls({ projects, boards, selectedProjectId, activeBoard, onSe
         <h1 className="text-xl font-semibold text-gray-800 dark:text-gray-100">精益看板</h1>
       </div>
       <div className="flex items-center gap-2">
-        <select value={selectedProjectId} onChange={e => onSelectProject(e.target.value)} className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-gray-800 dark:text-gray-200">
+        <select aria-label="精益看板项目" value={selectedProjectId} onChange={e => onSelectProject(e.target.value)} className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-gray-800 dark:text-gray-200">
           <option value="">选择项目</option>
           {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
@@ -439,7 +506,7 @@ function KanbanCard({ item, onMoveCard, moveMenuId, setMoveMenuId, columns }: {
           </button>
           {moveMenuId === item.id && (
             <div className="absolute right-0 top-6 z-10 w-32 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 shadow-lg py-1">
-              {columns.filter(c => c.status_key !== item.status).map(c => (
+              {columns.filter(c => !containsStatus(c, item.status)).map(c => (
                 <button key={c.id} onClick={e => { e.stopPropagation(); onMoveCard(item.id, c.status_key); }} className="w-full px-3 py-1.5 text-left text-xs text-gray-600 dark:text-gray-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 hover:text-indigo-600">
                   移至 {c.name}
                 </button>

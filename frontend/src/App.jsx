@@ -34,6 +34,9 @@ const Releases = lazy(() => import('./pages/Releases'));
 const AIAssistant = lazy(() => import('./pages/AIAssistant'));
 const AIAgent = lazy(() => import('./pages/AIAgent'));
 const AISDLC = lazy(() => import('./pages/AISDLC'));
+const AIGovernance = lazy(() => import('./pages/AIGovernance'));
+const PortfolioGovernance = lazy(() => import('./pages/PortfolioGovernance'));
+const Wiki = lazy(() => import('./pages/Wiki'));
 const MetricsDashboard = lazy(() => import('./pages/MetricsDashboard'));
 const AIEfficiencyDashboard = lazy(() => import('./pages/Metrics/AIEfficiencyDashboard'));
 const Repositories = lazy(() => import('./pages/Repositories'));
@@ -49,6 +52,12 @@ const PMAssessment = lazy(() => import('./pages/PMAssessment'));
 const GanttChartPage = lazy(() => import('./pages/GanttChartPage'));
 const LeanKanban = lazy(() => import('./pages/LeanKanban'));
 const FiveWhys = lazy(() => import('./pages/FiveWhys'));
+const ProjectWizard = lazy(() => import('./pages/ProjectWizard'));
+const ProcessTemplates = lazy(() => import('./pages/ProcessTemplates'));
+const Enterprise = lazy(() => import('./pages/Enterprise'));
+const AuditLogs = lazy(() => import('./pages/AuditLogs'));
+const Anomalies = lazy(() => import('./pages/Anomalies'));
+const SystemHealth = lazy(() => import('./pages/SystemHealth'));
 
 function ProtectedRoute({ children }) {
   const token = localStorage.getItem('token');
@@ -116,6 +125,7 @@ export default function App() {
           <Route path="browse/:key" element={<WorkItemDetailPage />} />
           <Route path="insights" element={<FeatureGate module="insights"><Insights /></FeatureGate>} />
           <Route path="projects" element={<Projects />} />
+          <Route path="projects/wizard" element={<ProjectWizard />} />
           <Route path="projects/:id" element={<ProjectDetail />} />
           <Route path="projects/:key/board" element={<ProjectBoardPage />} />
           <Route path="projects/:key/backlog" element={<BacklogPage />} />
@@ -130,6 +140,11 @@ export default function App() {
           <Route path="admin/users" element={<AdminUsers />} />
           <Route path="requirements" element={<Requirements />} />
           <Route path="processes" element={<FeatureGate module="processes"><Processes /></FeatureGate>} />
+          <Route path="process-templates" element={<ProcessTemplates />} />
+          <Route path="enterprise" element={<Enterprise />} />
+          <Route path="audit-logs" element={<AuditLogs />} />
+          <Route path="anomalies" element={<Anomalies />} />
+          <Route path="system-health" element={<SystemHealth />} />
           <Route path="issues" element={<Issues />} />
           <Route path="test-cases" element={<TestCases />} />
           <Route path="test-runs" element={<TestRuns />} />
@@ -140,6 +155,9 @@ export default function App() {
           <Route path="ai" element={<AIAssistant />} />
           <Route path="ai-agent" element={<FeatureGate module="ai_agent"><AIAgent /></FeatureGate>} />
           <Route path="ai-sdlc" element={<FeatureGate module="ai_sdlc"><AISDLC /></FeatureGate>} />
+          <Route path="ai-governance" element={<AIGovernance />} />
+          <Route path="portfolio-governance" element={<PortfolioGovernance />} />
+          <Route path="wiki" element={<Wiki />} />
           <Route path="metrics" element={<FeatureGate module="metrics"><MetricsDashboard /></FeatureGate>} />
           <Route path="metrics/ai-efficiency" element={<FeatureGate module="metrics"><AIEfficiencyDashboard /></FeatureGate>} />
           <Route path="sprint-reports" element={<SprintReports />} />

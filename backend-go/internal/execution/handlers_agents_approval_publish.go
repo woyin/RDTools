@@ -102,6 +102,9 @@ func (h agentJobHandler) applyApprovedPublication(ctx context.Context, _ pgx.Tx,
 		return "", err
 	}
 	if p.Status == "succeeded" {
+		if err := h.db.RecordAgentPublicationLinks(ctx, p.ID); err != nil {
+			return "", err
+		}
 		return publicationReceipt(p)
 	}
 	factory := h.options.PublishClient
@@ -176,6 +179,9 @@ func (h agentJobHandler) applyApprovedPublication(ctx context.Context, _ pgx.Tx,
 	}
 	number := p.PRURL[strings.LastIndex(p.PRURL, "/")+1:]
 	if _, err = h.db.RecordDeliveryPublicationOutcome(ctx, p.ID, claim.LeaseToken, store.DeliveryPublicationOutcome{Status: "succeeded", ProviderPRID: &number, ProviderPRURL: &p.PRURL}); err != nil {
+		return "", err
+	}
+	if err = h.db.RecordAgentPublicationLinks(ctx, p.ID); err != nil {
 		return "", err
 	}
 	return publicationReceipt(p)

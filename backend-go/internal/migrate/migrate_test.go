@@ -15,17 +15,17 @@ func TestHistory(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if len(g.Order) != 88 {
+	if len(g.Order) != 97 {
 		t.Fatalf("revisions=%d", len(g.Order))
 	}
-	if got := g.Heads(); len(got) != 1 || got[0] != "20261120_0041" {
+	if got := g.Heads(); len(got) != 1 || got[0] != "20261225_0050" {
 		t.Fatal(got)
 	}
 	if len(g.Revisions["20260704_0011"].Parents) != 2 {
 		t.Fatal("lost merge")
 	}
 	p, e := g.Plan([]string{"20261001_0034"}, "head", "up")
-	if e != nil || strings.Join(p, ",") != "20261001_0035,20261117_0040,20261120_0041" {
+	if e != nil || strings.Join(p, ",") != "20261001_0035,20261117_0040,20261120_0041,20261223_0042,20261223_0043,20261223_0044,20261223_0045,20261223_0046,20261224_0047,20261224_0048,20261224_0049,20261225_0050" {
 		t.Fatal(p, e)
 	}
 	if _, e = g.Plan(nil, "head", "up"); e != nil {

@@ -115,6 +115,9 @@ func (s *Store) GenerateRefinementDraft(
 		authz.ResourceWorkItems, authz.ActionCreate); err != nil {
 		return RefinementDraft{}, err
 	}
+	if err := s.ensureOrgProject(ctx, p, *item.ProjectID); err != nil {
+		return RefinementDraft{}, err
+	}
 	snapshot, err := refinementSnapshot(item)
 	if err != nil {
 		return RefinementDraft{}, err
@@ -426,6 +429,9 @@ func (s *Store) ReviewRefinementDraft(
 		authz.ResourceWorkItems, authz.ActionEdit); err != nil {
 		return RefinementDraft{}, err
 	}
+	if err := s.ensureOrgProject(ctx, p, draft.ProjectID); err != nil {
+		return RefinementDraft{}, err
+	}
 	if draft.Status != "pending" {
 		return RefinementDraft{}, aiRefusal(http.StatusConflict, "草稿已决策，不能继续编辑")
 	}
@@ -573,6 +579,9 @@ func (s *Store) DecideRefinementDraft(
 	}
 	if err := authz.EnsureProjectPermission(ctx, tx, p, &draft.ProjectID,
 		authz.ResourceWorkItems, authz.ActionEdit); err != nil {
+		return DecisionOutcome{}, err
+	}
+	if err := s.ensureOrgProjectQ(ctx, tx, p, draft.ProjectID); err != nil {
 		return DecisionOutcome{}, err
 	}
 
@@ -947,6 +956,9 @@ func (s *Store) CreateStubRefinementDraft(
 	}
 	if err := authz.EnsureProjectPermission(ctx, s.pool, p, item.ProjectID,
 		authz.ResourceWorkItems, authz.ActionCreate); err != nil {
+		return RefinementDraft{}, err
+	}
+	if err := s.ensureOrgProject(ctx, p, *item.ProjectID); err != nil {
 		return RefinementDraft{}, err
 	}
 	snapshot, err := refinementSnapshot(item)

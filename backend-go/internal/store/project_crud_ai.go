@@ -115,7 +115,10 @@ func projectCRUDSettingsWrite(ctx context.Context, q Querier, p authz.Principal,
 	if err != nil {
 		return err
 	}
-	_, err = q.Exec(ctx, `UPDATE projects SET ai_settings=$2::json,updated_at=now() WHERE id=$1::uuid`, id, string(raw))
+	_, err = q.Exec(ctx, `UPDATE projects SET ai_settings=(($2::jsonb - 'risk_intervention') ||
+		CASE WHEN ai_settings::jsonb ? 'risk_intervention'
+		THEN jsonb_build_object('risk_intervention',ai_settings->'risk_intervention') ELSE '{}'::jsonb END)::json,
+		updated_at=now() WHERE id=$1::uuid`, id, string(raw))
 	return err
 }
 

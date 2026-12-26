@@ -116,7 +116,7 @@ func (s *Store) ApplyWorkItemBatch(ctx context.Context, p authz.Principal, input
 			item, err = s.applyWorkItemBatchEdit(ctx, tx, p, item, input)
 		}
 		if err != nil {
-			if failure, ok := WorkItemBatchError(id, err); ok {
+			if failure, ok := WorkItemBatchError(id, s.finishRejection(ctx, tx, err)); ok {
 				return nil, []WorkItemBatchFailure{failure}, nil
 			}
 			return nil, nil, err

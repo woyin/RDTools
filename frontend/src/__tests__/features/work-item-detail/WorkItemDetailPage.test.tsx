@@ -5,7 +5,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
 const { workItemsApi, teamsApi, attachmentsApi, commentsApi, activitiesApi, gitIntegrationApi, timeLogsApi, authApi, projectsApi, testCasesApi, componentsApi, versionsApi } = vi.hoisted(() => ({
   workItemsApi: {
@@ -70,18 +70,37 @@ const ITEM = {
 
 function LocationProbe() {
   const location = useLocation();
-  return <div data-testid="location">{location.pathname}</div>;
+  return (
+    <>
+      <div data-testid="location">{location.pathname}</div>
+      <div data-testid="location-search">{location.search}</div>
+    </>
+  );
 }
 
-function renderPage(key = 'PROJ-7') {
+function HistoryControls() {
+  const navigate = useNavigate();
+  return (
+    <div>
+      <button type="button" data-testid="history-back" onClick={() => navigate(-1)}>后退</button>
+      <button type="button" data-testid="history-forward" onClick={() => navigate(1)}>前进</button>
+    </div>
+  );
+}
+
+function renderPage(key = 'PROJ-7', search = '') {
   return render(
-    <MemoryRouter initialEntries={[`/browse/${key}`]}>
+    <MemoryRouter initialEntries={[`/browse/${key}${search}`]}>
       <Routes>
-        <Route path="/browse/:key" element={<><WorkItemDetailPage /><LocationProbe /></>} />
+        <Route path="/browse/:key" element={<><WorkItemDetailPage /><LocationProbe /><HistoryControls /></>} />
         <Route path="/test-cases" element={<div data-testid="test-cases-route" />} />
       </Routes>
     </MemoryRouter>,
   );
+}
+
+async function openSection(name: '编码' | '知识' | 'AI' | '验收') {
+  await userEvent.click(await screen.findByRole('button', { name }));
 }
 
 function seedHappyPath(overrides: Record<string, unknown> = {}) {
@@ -167,11 +186,13 @@ describe('WorkItemDetailPage', () => {
 
   it('renders task book export button', async () => {
     renderPage();
+    await openSection('验收');
     expect(await screen.findByTestId('task-book-export')).toHaveTextContent('导出任务书');
   });
 
   it('renders acceptance evidence panel', async () => {
     renderPage();
+    await openSection('验收');
     expect(await screen.findByTestId('evidence-conclusion')).toHaveTextContent('未知');
   });
 
@@ -249,6 +270,7 @@ describe('WorkItemDetailPage', () => {
     workItemsApi.ai.reviewTriageDraft.mockResolvedValue({ data: { ...draft, revision: 2 } });
     workItemsApi.ai.decideTriageDraft.mockResolvedValue({ data: { work_item: { ...ITEM, type: 'task', priority: 'medium', revision: 6 } } });
     renderPage();
+    await openSection('AI');
 
     await userEvent.click(await screen.findByRole('button', { name: '生成分诊建议' }));
     expect(await screen.findByLabelText('事项分诊草稿')).toBeInTheDocument();
@@ -294,6 +316,7 @@ describe('WorkItemDetailPage', () => {
     workItemsApi.ai.reviewTriageDraft.mockResolvedValue({ data: { ...draft, revision: 2 } });
     workItemsApi.ai.decideTriageDraft.mockResolvedValue({ data: { work_item: { ...ITEM, type: 'task', revision: 6 } } });
     renderPage();
+    await openSection('AI');
 
     await userEvent.click(await screen.findByRole('button', { name: '生成分诊建议' }));
     await screen.findByLabelText('事项分诊草稿');
@@ -349,6 +372,7 @@ describe('WorkItemDetailPage', () => {
     workItemsApi.ai.reviewTriageDraft.mockResolvedValue({ data: { ...draft, revision: 2 } });
     workItemsApi.ai.decideTriageDraft.mockResolvedValue({ data: { work_item: { ...ITEM, owner_id: 'u-9', revision: 6 } } });
     renderPage();
+    await openSection('AI');
 
     await userEvent.click(await screen.findByRole('button', { name: '生成分诊建议' }));
     await screen.findByLabelText('事项分诊草稿');
@@ -378,6 +402,7 @@ describe('WorkItemDetailPage', () => {
     projectsApi.aiFeatures.mockResolvedValue({ data: { features: [{ id: 'test.draft', enabled: true }] } });
     testCasesApi.generateDraft.mockResolvedValue({ data: { id: 'test-draft-1' } });
     renderPage();
+    await openSection('AI');
 
     expect(await screen.findByLabelText('纳入验收项 错误验证码不创建账号')).toBeChecked();
     expect(screen.getByLabelText('纳入验收项 过期验证码可重新获取')).toBeChecked();
@@ -480,5 +505,183 @@ describe('WorkItemDetailPage', () => {
     })));
     expect(workItemsApi.update).not.toHaveBeenCalled();
     expect(screen.getByTestId('detail-status-select')).toHaveValue('in_progress');
+  });
+
+  it('shows the shared admission dialog for 409 gate errors without conflict, keeps draft and retries after close', async () => {
+    workItemsApi.update
+      .mockRejectedValueOnce({ response: { status: 409, data: { itemId: 'wi-1', code: 'spec_gate', detail: '缺少验收项', missing_clauses: ['clause-1'] } } })
+      .mockResolvedValueOnce({ data: { ...ITEM, title: '重试成功', revision: 6 } });
+    renderPage();
+    await screen.findByTestId('work-item-detail-page');
+    const title = screen.getByTestId('detail-title-input');
+    await userEvent.clear(title);
+    await userEvent.type(title, '我的并发修改');
+    await userEvent.tab();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('缺少验收项');
+    expect(screen.queryByTestId('conflict-banner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('detail-title-input')).toHaveValue('我的并发修改');
+    expect(workItemsApi.update).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(workItemsApi.update).toHaveBeenCalledTimes(1);
+    await userEvent.clear(screen.getByTestId('detail-title-input'));
+    await userEvent.type(screen.getByTestId('detail-title-input'), '重试成功');
+    await userEvent.tab();
+    await waitFor(() => expect(workItemsApi.update).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('closes the admission dialog when switching to another item', async () => {
+    workItemsApi.update.mockRejectedValueOnce({ response: { status: 409, data: { code: 'dod_gate', detail: '缺少完成定义', missing_clauses: [] } } });
+    workItemsApi.getByKey
+      .mockResolvedValueOnce({ data: ITEM })
+      .mockResolvedValue({ data: { ...ITEM, id: 'wi-2', key: 'PROJ-8', canonical_key: 'PROJ-8', title: '另一个事项' } });
+    function Nav() {
+      const navigate = useNavigate();
+      return <button type="button" data-testid="go-other" onClick={() => navigate('/browse/PROJ-8')}>切换</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/browse/PROJ-7']}>
+        <Routes>
+          <Route path="/browse/:key" element={<><WorkItemDetailPage /><Nav /></>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByTestId('work-item-detail-page');
+    await userEvent.selectOptions(screen.getByTestId('detail-priority-select'), 'low');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('缺少完成定义');
+    await userEvent.click(screen.getByTestId('go-other'));
+    await waitFor(() => expect(screen.getByTestId('detail-title-input')).toHaveValue('另一个事项'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps primary operations visible and does not mount heavy panels before a section is opened', async () => {
+    renderPage();
+    await screen.findByTestId('work-item-detail-page');
+    expect(screen.getByTestId('detail-title-input')).toHaveValue('登录页崩溃');
+    expect(screen.getByTestId('detail-status-select')).toBeInTheDocument();
+    expect(screen.getByTestId('detail-comments')).toBeInTheDocument();
+    expect(screen.getByTestId('detail-description-textarea')).toBeInTheDocument();
+    for (const id of ['coding-brief', 'coding-plan-panel', 'coding-review-diff', 'knowledge-capture', 'detail-ai-placeholder', 'evidence-conclusion', 'task-book-export']) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    }
+    expect(workItemsApi.acceptanceEvidence).not.toHaveBeenCalled();
+  });
+
+  it('opens coding panels from the section=coding URL and keeps other heavy panels unloaded', async () => {
+    renderPage('PROJ-7', '?section=coding');
+    expect(await screen.findByTestId('coding-brief')).toBeInTheDocument();
+    expect(screen.getByTestId('coding-plan-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('coding-review-diff')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '编码' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByTestId('knowledge-capture')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('detail-ai-placeholder')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('evidence-conclusion')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('task-book-export')).not.toBeInTheDocument();
+    expect(workItemsApi.acceptanceEvidence).not.toHaveBeenCalled();
+  });
+
+  it('opens knowledge from the section=knowledge URL without mounting coding or AI panels', async () => {
+    renderPage('PROJ-7', '?section=knowledge');
+    expect(await screen.findByTestId('knowledge-capture')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '知识' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByTestId('coding-brief')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('detail-ai-placeholder')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('evidence-conclusion')).not.toBeInTheDocument();
+  });
+
+  it('preserves unsaved input across section switches and browser back/forward', async () => {
+    renderPage('PROJ-7', '?section=coding');
+    const diff = await screen.findByTestId('coding-review-diff');
+    await userEvent.type(diff, '保留这段 diff');
+    await userEvent.click(screen.getByRole('button', { name: '知识' }));
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?section=knowledge');
+    expect(await screen.findByTestId('knowledge-capture')).toBeVisible();
+    expect(screen.getByTestId('coding-review-diff')).not.toBeVisible();
+
+    await userEvent.click(screen.getByTestId('history-back'));
+    await waitFor(() => expect(screen.getByTestId('location-search')).toHaveTextContent('?section=coding'));
+    expect(screen.getByTestId('coding-review-diff')).toBeVisible();
+    expect(screen.getByTestId('coding-review-diff')).toHaveValue('保留这段 diff');
+
+    await userEvent.click(screen.getByTestId('history-forward'));
+    await waitFor(() => expect(screen.getByTestId('location-search')).toHaveTextContent('?section=knowledge'));
+    expect(screen.getByTestId('knowledge-capture')).toBeVisible();
+    expect(screen.getByTestId('coding-review-diff')).not.toBeVisible();
+  });
+
+  it('supports keyboard toggling and keeps input after collapsing and reopening', async () => {
+    renderPage();
+    await screen.findByTestId('work-item-detail-page');
+    const codingToggle = screen.getByRole('button', { name: '编码' });
+    expect(codingToggle).toHaveAttribute('aria-expanded', 'false');
+    codingToggle.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByTestId('coding-brief')).toBeInTheDocument();
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?section=coding');
+    expect(codingToggle).toHaveAttribute('aria-expanded', 'true');
+
+    await userEvent.type(screen.getByTestId('coding-review-diff'), 'keyboard input');
+    codingToggle.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByTestId('location-search').textContent).toBe(''));
+    expect(codingToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('coding-review-diff')).not.toBeVisible();
+
+    codingToggle.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByTestId('coding-review-diff')).toBeVisible();
+    expect(screen.getByTestId('coding-review-diff')).toHaveValue('keyboard input');
+  });
+
+  it('resets opened sections and drafts when switching to another work item', async () => {
+    workItemsApi.getByKey
+      .mockResolvedValueOnce({ data: ITEM })
+      .mockResolvedValue({ data: { ...ITEM, id: 'wi-2', key: 'PROJ-8', canonical_key: 'PROJ-8', title: '另一个事项' } });
+    function SwitchNav() {
+      const navigate = useNavigate();
+      return (
+        <div>
+          <button type="button" data-testid="go-other-plain" onClick={() => navigate('/browse/PROJ-8')}>切换无参数</button>
+          <button type="button" data-testid="go-other-coding" onClick={() => navigate('/browse/PROJ-8?section=coding')}>切换编码</button>
+        </div>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/browse/PROJ-7?section=coding']}>
+        <Routes>
+          <Route path="/browse/:key" element={<><WorkItemDetailPage /><LocationProbe /><SwitchNav /></>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const diff = await screen.findByTestId('coding-review-diff');
+    await userEvent.type(diff, '旧事项输入');
+    await userEvent.click(screen.getByTestId('go-other-plain'));
+    await waitFor(() => expect(screen.getByTestId('detail-title-input')).toHaveValue('另一个事项'));
+    expect(screen.getByTestId('location-search').textContent).toBe('');
+    expect(screen.queryByTestId('coding-review-diff')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('knowledge-capture')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId('go-other-coding'));
+    expect(await screen.findByTestId('coding-review-diff')).toHaveValue('');
+  });
+
+  it('preserves section and other query params when redirecting an alias key', async () => {
+    seedHappyPath({ canonical_key: 'PROJ-10', key: 'PROJ-10' });
+    renderPage('proj-7', '?section=coding&from=workspace');
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/browse/PROJ-10'));
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?section=coding&from=workspace');
+    expect(await screen.findByTestId('coding-brief')).toBeInTheDocument();
+  });
+
+  it('does not re-request the work item when switching section groups', async () => {
+    renderPage('PROJ-7', '?section=coding');
+    await screen.findByTestId('coding-brief');
+    expect(workItemsApi.getByKey).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: '知识' }));
+    await screen.findByTestId('knowledge-capture');
+    await userEvent.click(screen.getByRole('button', { name: 'AI' }));
+    await screen.findByTestId('detail-ai-placeholder');
+    expect(workItemsApi.getByKey).toHaveBeenCalledTimes(1);
   });
 });

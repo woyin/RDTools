@@ -1,7 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { aiApi, sprintsApi } from '../../api/client';
 
-type ReportType = 'daily' | 'weekly' | 'retrospective';
+type ReportType = 'daily' | 'weekly' | 'retrospective' | 'pilot';
+type FinOpsMetrics = {
+  window_days: number;
+  total_ai_tokens: number;
+  estimated_cost_usd: number | null;
+  cost_status: 'known' | 'unknown' | 'no_data' | string;
+  drafts_generated: number;
+  drafts_adopted: number;
+  adoption_rate_pct: number | null;
+  completed_work_items: number;
+  cost_per_completed_item_usd: number | null;
+  labor_hours: number;
+  labor_cost_usd: number | null;
+  rework_hours: number;
+  rework_cost_usd: number | null;
+  saved_hours: number | null;
+  net_benefit_usd: number | null;
+  roi_pct: number | null;
+  benefit_hourly_rate_usd: number | null;
+};
 type Entry = { text: string; work_item_ids: string[] };
 // R8-R01: the stored narrative holds {{metric}} placeholders; `rendered` is the
 // server-rendered text and `placeholders` names the metric behind every number.
@@ -19,7 +38,7 @@ type ReportPayload = {
   date_from: string;
   date_to: string;
   as_of: string;
-  metrics: { visible_work_item_count: number; work_hours: { actual_hours: number } };
+  metrics: { visible_work_item_count: number; work_hours: { actual_hours: number }; finops?: FinOpsMetrics | null };
   narrative: Narrative;
   references: Reference[];
 };
@@ -39,7 +58,56 @@ type Sprint = { id: string; name: string; start_date?: string | null; end_date?:
 const sectionLabels: Record<'highlights' | 'risks' | 'next_steps', string> = {
   highlights: '进展', risks: '风险', next_steps: '下一步',
 };
-const reportLabels: Record<ReportType, string> = { daily: '站会', weekly: '周报', retrospective: '迭代回顾' };
+const reportLabels: Record<ReportType, string> = { daily: '站会', weekly: '周报', retrospective: '迭代回顾', pilot: '试点报告' };
+const finopsStatusLabels: Record<string, string> = { known: '已计量', unknown: '部分未知', no_data: '无数据' };
+
+function moneyText(value: number | null | undefined): string {
+  return value === null || value === undefined ? '未知' : `$${value.toFixed(2)}`;
+}
+
+function pctText(value: number | null | undefined): string {
+  return value === null || value === undefined ? '未知' : `${value.toFixed(1)}%`;
+}
+
+function FinOpsSummaryBlock({ finops }: { finops?: FinOpsMetrics | null }) {
+  if (!finops) {
+    return (
+      <p className="rounded-md border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        未获得 ai_finops 查看授权，财务段（成本、人工成本、返工、收益、ROI）已隐藏。
+      </p>
+    );
+  }
+  const statusLabel = finopsStatusLabels[finops.cost_status] ?? finops.cost_status;
+  return (
+    <div className="rounded-md border border-emerald-100 bg-emerald-50/50 p-3" data-testid="report-finops">
+      <h4 className="text-xs font-semibold text-gray-700">
+        成本与收益（最近 {finops.window_days} 天）· 成本状态：{statusLabel}
+      </h4>
+      <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-700 sm:grid-cols-3">
+        <span>AI Token：{finops.total_ai_tokens}</span>
+        <span>AI 成本估算：{moneyText(finops.estimated_cost_usd)}</span>
+        <span>单位完成成本：{moneyText(finops.cost_per_completed_item_usd)}</span>
+        <span>人工工时：{finops.labor_hours.toFixed(2)} h</span>
+        <span>人工成本：{moneyText(finops.labor_cost_usd)}</span>
+        <span>返工工时：{finops.rework_hours.toFixed(2)} h</span>
+        <span>返工成本：{moneyText(finops.rework_cost_usd)}</span>
+        <span>节省工时：{finops.saved_hours === null ? '未知' : `${finops.saved_hours.toFixed(2)} h`}</span>
+        <span>净收益：{moneyText(finops.net_benefit_usd)}</span>
+        <span>ROI：{pctText(finops.roi_pct)}</span>
+        <span>采纳率：{pctText(finops.adoption_rate_pct)}</span>
+        <span>费率：{finops.benefit_hourly_rate_usd === null ? '未知' : `$${finops.benefit_hourly_rate_usd.toFixed(2)}/h`}</span>
+      </div>
+      <p className="mt-2 text-[11px] text-gray-500">“未知”表示缺少计量或费率，不等同于 0。</p>
+    </div>
+  );
+}
+
+function dayDiff(from: string, to: string): number {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return Number.NaN;
+  return Math.round((end - start) / 86_400_000);
+}
 
 function localDate(offset = 0): string {
   const date = new Date();
@@ -209,9 +277,28 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
 
   const createDraft = async () => {
     if (!projectId || loading || saving || taskActive) return;
-    setSaving(true);
     setError('');
     setNotice('');
+    if (reportType !== 'retrospective') {
+      const diff = dayDiff(dateFrom, dateTo);
+      if (!dateFrom || !dateTo || Number.isNaN(diff) || diff < 0) {
+        setError('请填写有效的开始与结束日期，结束日期不得早于开始日期。');
+        return;
+      }
+      if (reportType === 'weekly' && diff > 6) {
+        setError('周报日期区间最多 7 天（开始与结束相差不超过 6 天）。');
+        return;
+      }
+      if (reportType === 'pilot' && diff > 366) {
+        setError('试点报告日期区间最长 366 天。');
+        return;
+      }
+      if (reportType === 'daily' && diff !== 0) {
+        setError('站会报告只支持单日日期。');
+        return;
+      }
+    }
+    setSaving(true);
     try {
       const body = reportType === 'retrospective'
         ? { project_id: projectId, report_type: reportType, sprint_id: sprintId }
@@ -348,7 +435,13 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
   const renderReportFilters = () => (
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1 text-xs text-gray-500">报告类型
-        <select value={reportType} onChange={(event) => setReportType(event.target.value as ReportType)} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700">
+        <select value={reportType} onChange={(event) => {
+          const next = event.target.value as ReportType;
+          setReportType(next);
+          if (next === 'pilot') { setDateFrom(localDate(-29)); setDateTo(localDate()); }
+          else if (next === 'weekly') { setDateFrom(localDate(-6)); setDateTo(localDate()); }
+          else if (next === 'daily') { setDateTo(dateFrom); }
+        }} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700">
           {Object.entries(reportLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
@@ -360,7 +453,9 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
         </label>
       ) : <>
         <label className="grid gap-1 text-xs text-gray-500">开始日期<input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); if (reportType === 'daily') setDateTo(event.target.value); }} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700" /></label>
-        {reportType === 'weekly' && <label className="grid gap-1 text-xs text-gray-500">结束日期<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700" /></label>}
+        {(reportType === 'weekly' || reportType === 'pilot') && <label className="grid gap-1 text-xs text-gray-500">结束日期<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700" /></label>}
+        {reportType === 'weekly' && <span className="pb-2 text-[11px] text-gray-500">周报默认最近 7 天，窗口最长 7 天。</span>}
+        {reportType === 'pilot' && <span className="pb-2 text-[11px] text-gray-500">试点报告默认最近 30 天，窗口最长 366 天；不按迭代生成。</span>}
       </>}
       <button type="button" disabled={!projectId || loading || saving || taskActive || (reportType === 'retrospective' && !sprintId)} onClick={() => void createDraft()} className="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">生成草稿</button>
       {taskActive && (
@@ -397,6 +492,10 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
               <span>生成基准：{selectedDraft.payload.as_of}</span>
             )}
           </div>
+
+          {(selectedDraft.payload.report_type === 'pilot' || selectedDraft.payload.metrics.finops) && (
+            <FinOpsSummaryBlock finops={selectedDraft.payload.metrics.finops} />
+          )}
 
           <div className="rounded-md border border-indigo-100 bg-white p-3">
             <h3 className="text-xs font-semibold text-gray-700">渲染后的报告正文</h3>
@@ -483,6 +582,7 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
             </div>;
           })}
           <p className="mt-1 text-xs text-gray-500">事项 {report.metrics.visible_work_item_count} 项；实际工时 {report.metrics.work_hours.actual_hours} 小时</p>
+          {(report.report_type === 'pilot' || report.metrics.finops) && <div className="mt-2"><FinOpsSummaryBlock finops={report.metrics.finops} /></div>}
         </details>)}
       </div>}
     </section>

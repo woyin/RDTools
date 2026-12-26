@@ -62,6 +62,19 @@ func Client(ctx context.Context, target string) (*http.Client, error) {
 	return &http.Client{Timeout: 10 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
 }
 
+// LoopbackClient returns a no-redirect HTTP client that may dial loopback
+// hosts. It exists only for local test identity providers behind an explicit
+// test switch; production code must keep using Client and its public-address
+// boundary.
+func LoopbackClient(timeout time.Duration) *http.Client {
+	return &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+}
+
 // PublicAddress excludes local/private/shared/documentation/metadata ranges.
 func PublicAddress(address netip.Addr) bool {
 	a := address.Unmap()

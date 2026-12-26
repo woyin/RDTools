@@ -21,7 +21,7 @@ func TestAgentProjectlessRunPG(t *testing.T) {
 	h := newAICorePG(t, settings)
 	ctx := context.Background()
 	var version string
-	if err := h.Pool.QueryRow(ctx, "SELECT version_num FROM alembic_version").Scan(&version); err != nil || version != "20261120_0041" || len(migrate.Supported()) != 88 {
+	if err := h.Pool.QueryRow(ctx, "SELECT version_num FROM alembic_version").Scan(&version); err != nil || version != "20261225_0050" || len(migrate.Supported()) != 97 {
 		t.Fatalf("migration head=%q revisions=%d err=%v", version, len(migrate.Supported()), err)
 	}
 	mux := http.NewServeMux()

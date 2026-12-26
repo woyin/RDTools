@@ -297,7 +297,10 @@ func (s *Server) writeWorkItemError(w http.ResponseWriter, err error) {
 	var statusErr store.StatusError
 	var invalid validationError
 	var rule store.RuleError
+	var conflict *store.AdmissionError
 	switch {
+	case errors.As(err, &conflict):
+		writeJSON(w, http.StatusConflict, conflict.Response())
 	case errors.As(err, &invalid):
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Detail: []any{}})
 	case errors.As(err, &rule):

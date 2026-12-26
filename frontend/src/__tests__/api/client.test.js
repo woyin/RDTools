@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const { mockInstance, createMock } = vi.hoisted(() => {
   const mockInstance = {
@@ -28,6 +28,7 @@ import api, {
   authApi,
   workItemsApi,
   intakeDraftsApi,
+  auditLogsApi,
 } from '../../api/client';
 
 // The client registers its interceptors at module load; capture the handlers
@@ -93,6 +94,67 @@ describe('api client', () => {
     expect(localStorage.getItem('token')).toBe('keep-me');
   });
 
+  it('keeps the token on a 401 from the OIDC handoff exchange', async () => {
+    localStorage.setItem('token', 'keep-me');
+    const error = { config: { url: '/auth/oidc/handoff' }, response: { status: 401 } };
+
+    await expect(responseErrorHandler(error)).rejects.toBe(error);
+    expect(localStorage.getItem('token')).toBe('keep-me');
+  });
+
+  // P07-BROWSER-HANDOFF regression: the login page must keep its one-time
+  // #oidc_handoff fragment, a revoked token must still sign the user out on
+  // protected routes, and a superseded token must not wipe a newer session.
+  describe('401 handling across session replacement', () => {
+    const originalLocation = window.location;
+
+    function setLocation(pathname, href) {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: { ...originalLocation, pathname, href, hash: '', search: '' },
+      });
+    }
+
+    afterEach(() => {
+      Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+    });
+
+    it('clears the token but does not navigate away on /login so the handoff fragment survives', async () => {
+      setLocation('/login', 'http://localhost/login#oidc_handoff=one-time-code');
+      localStorage.setItem('token', 'revoked-pre-rebind-token');
+      const error = { config: { url: '/auth/me', __rdAuthToken: 'revoked-pre-rebind-token' }, response: { status: 401 } };
+
+      await expect(responseErrorHandler(error)).rejects.toBe(error);
+      expect(localStorage.getItem('token')).toBeNull();
+      expect(window.location.href).toBe('http://localhost/login#oidc_handoff=one-time-code');
+    });
+
+    it('still exits to /login when a genuinely expired token fails on a protected page', async () => {
+      setLocation('/', 'http://localhost/');
+      localStorage.setItem('token', 'expired-token');
+      const error = { config: { url: '/auth/me', __rdAuthToken: 'expired-token' }, response: { status: 401 } };
+
+      await expect(responseErrorHandler(error)).rejects.toBe(error);
+      expect(localStorage.getItem('token')).toBeNull();
+      expect(window.location.href).toBe('/login');
+    });
+
+    it('ignores a late 401 from a superseded token so the new session is not polluted', async () => {
+      setLocation('/', 'http://localhost/');
+      localStorage.setItem('token', 'fresh-handoff-token');
+      const error = { config: { url: '/auth/me', __rdAuthToken: 'revoked-pre-rebind-token' }, response: { status: 401 } };
+
+      await expect(responseErrorHandler(error)).rejects.toBe(error);
+      expect(localStorage.getItem('token')).toBe('fresh-handoff-token');
+      expect(window.location.href).toBe('http://localhost/');
+    });
+  });
+
+  it('posts the OIDC handoff code to the handoff endpoint', () => {
+    authApi.oidcHandoff({ code: 'one-time-code' });
+    expect(mockInstance.post).toHaveBeenCalledWith('/auth/oidc/handoff', { code: 'one-time-code' });
+  });
+
   it('builds resource URLs for the projects API', () => {
     projectsApi.list();
     expect(mockInstance.get).toHaveBeenCalledWith('/projects');
@@ -108,6 +170,14 @@ describe('api client', () => {
 
     projectsApi.delete('p-1');
     expect(mockInstance.delete).toHaveBeenCalledWith('/projects/p-1');
+  });
+
+  it('requests the trailing-slash audit log collection path', () => {
+    auditLogsApi.list({ limit: 100, offset: 0 });
+    expect(mockInstance.get).toHaveBeenCalledWith('/audit-logs/', { params: { limit: 100, offset: 0 } });
+
+    auditLogsApi.get('log-1');
+    expect(mockInstance.get).toHaveBeenCalledWith('/audit-logs/log-1');
   });
 
   it('builds the work item status update payload', () => {

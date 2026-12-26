@@ -3,7 +3,11 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strconv"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // AgentPublication is the validated, durable external effect of an approved run.
@@ -81,6 +85,78 @@ func (s *Store) PrepareAgentPublication(ctx context.Context, binding ApprovalRes
 		return result, deliveryConflict("GitHub发布集成缺少令牌")
 	}
 	return result, nil
+}
+
+// RecordAgentPublicationLinks attaches a succeeded publication's pull request,
+// commit and branch to the run's work item in git_work_item_links. It is
+// idempotent, project-scoped, and does nothing when the run has no work item or
+// no enabled GitHub integration matches the published repository.
+func (s *Store) RecordAgentPublicationLinks(ctx context.Context, id string) error {
+	c, err := s.deliveryCheckContext(ctx, id)
+	if err != nil {
+		return err
+	}
+	if c.Integration == "" || c.PR == nil || c.PRURL == nil || c.Head == nil {
+		return nil
+	}
+	var branch, workItem, manifestRaw *string
+	err = s.pool.QueryRow(ctx, `SELECT p.publication_branch,run.work_item_id::text,ar.approval_manifest_json
+ FROM delivery_publication_intents p
+ JOIN approval_requests ar ON ar.id=p.approval_id
+ JOIN agent_runs run ON run.approval_request_id=p.approval_id
+ WHERE p.id=$1::uuid`, id).Scan(&branch, &workItem, &manifestRaw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if workItem == nil || strings.TrimSpace(*workItem) == "" {
+		return nil
+	}
+	prNumber := strconv.Itoa(*c.PR)
+	title := "PR #" + prNumber
+	if parsed, parseErr := approvalJSONMap(manifestRaw); parseErr == nil {
+		if value := strings.TrimSpace(integrationText(integrationObject(integrationObject(parsed["action"])["arguments"])["title"])); value != "" {
+			title = value
+		}
+	}
+	rawBranch := ""
+	if branch != nil {
+		rawBranch = strings.TrimSpace(*branch)
+	}
+	type publicationLink struct{ kind, external, title, url, branch string }
+	links := []publicationLink{
+		{"pull_request", prNumber, title, *c.PRURL, rawBranch},
+		{"commit", *c.Head, title, *c.PRURL, rawBranch},
+	}
+	if rawBranch != "" {
+		links = append(links, publicationLink{"branch", rawBranch, rawBranch, *c.PRURL, rawBranch})
+	}
+	metadata, err := json.Marshal(map[string]any{"publication_id": id, "head_revision": *c.Head, "pull_request": prNumber, "branch": rawBranch, "source": "agent_publication"})
+	if err != nil {
+		return err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, link := range links {
+		if _, err = tx.Exec(ctx, `INSERT INTO git_work_item_links AS current
+ (id,integration_id,project_id,work_item_id,link_type,external_id,title,url,branch,metadata)
+ VALUES(gen_random_uuid(),$1::uuid,$2::uuid,$3::uuid,$4,left($5,255),left($6,500),NULLIF(left($7,2000),''),NULLIF(left($8,255),''),$9::json)
+ ON CONFLICT(integration_id,link_type,external_id,work_item_id) DO UPDATE SET
+  title=EXCLUDED.title,url=COALESCE(EXCLUDED.url,current.url),branch=COALESCE(EXCLUDED.branch,current.branch),
+  metadata=EXCLUDED.metadata,updated_at=now()
+ WHERE current.title IS DISTINCT FROM EXCLUDED.title
+  OR current.url IS DISTINCT FROM COALESCE(EXCLUDED.url,current.url)
+  OR current.branch IS DISTINCT FROM COALESCE(EXCLUDED.branch,current.branch)
+  OR current.metadata::jsonb IS DISTINCT FROM EXCLUDED.metadata::jsonb`, c.Integration, c.Project, *workItem, link.kind, link.external, link.title, link.url, link.branch, metadata); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // RecordAgentPublicationHead binds the remote branch commit before creating a PR.

@@ -5,21 +5,43 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+// The bearer token a request was sent with, so a late 401 from a superseded
+// session cannot clear or redirect a session that has since been replaced.
+type TokenTaggedConfig = { __rdAuthToken?: string };
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+    (config as TokenTaggedConfig).__rdAuthToken = token;
+  }
   return config;
 });
 
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // A wrong current password on the change-password form also returns 401;
-    // let the form show that error instead of signing the user out.
-    const isPasswordChange = error.config?.url === '/auth/password';
-    if (error.response?.status === 401 && !isPasswordChange) {
-      localStorage.removeItem('token');
-      window.location.href = '/login';
+    // A wrong current password on the change-password form and a rejected OIDC handoff
+    // code on the login page also return 401; let those screens show the error
+    // instead of signing the user out (or reloading the login page).
+    const failedUrl = error.config?.url;
+    const isPasswordChange = failedUrl === '/auth/password';
+    const isOidcHandoff = failedUrl === '/auth/oidc/handoff';
+    if (error.response?.status === 401 && !isPasswordChange && !isOidcHandoff) {
+      const usedToken = (error.config as TokenTaggedConfig | undefined)?.__rdAuthToken;
+      const currentToken = localStorage.getItem('token');
+      // P07: a 401 for a token that is no longer stored belongs to a revoked
+      // or superseded session (the pre-rebind JWT racing the fresh handoff
+      // session); it must not wipe the new token or navigate away.
+      if (usedToken === undefined || usedToken === currentToken) {
+        localStorage.removeItem('token');
+        // On /login a full navigation would reload the page and drop the
+        // one-time #oidc_handoff fragment; the login screen shows the result.
+        // Everywhere else a genuinely expired token still exits to /login.
+        if (window.location.pathname !== '/login') {
+          window.location.href = '/login';
+        }
+      }
     }
     return Promise.reject(error);
   }
@@ -40,6 +62,8 @@ export const projectsApi = {
   aiFeatures: (id: Id) => api.get(`/projects/${id}/ai-features`),
   updateAISettings: (id: Id, data: Data) => api.put(`/projects/${id}/ai-settings`, data),
   create: (data: Data) => api.post('/projects', data),
+  // E21: read-only preview of what a project template would create (no writes).
+  previewTemplate: (data: Data) => api.post('/projects/preview-template', data),
   update: (id: Id, data: Data) => api.put(`/projects/${id}`, data),
   delete: (id: Id) => api.delete(`/projects/${id}`),
   createMilestone: (id: Id, data: Data) => api.post(`/projects/${id}/milestones`, data),
@@ -54,6 +78,8 @@ export const analyticsApi = {
 
 export const traceabilityApi = {
   requirements: (projectId: Id) => api.get(`/traceability/projects/${projectId}/requirements`),
+  // E24: four-kind bidirectional traceability graph (requirements/acceptance_criteria/changes/test_cases/defects/links).
+  matrix: (projectId: Id) => api.get(`/traceability/projects/${projectId}/matrix`),
   aiGapAnalysis: (projectId: Id) => api.post(`/traceability/projects/${projectId}/ai-gap-analysis`),
 };
 
@@ -268,7 +294,7 @@ export const metricsApi = {
   teamHealth: (teamId: Id) => api.get(`/metrics/teams/${teamId}/health`),
   qualityTrends: (projectId: Id, days = 90) => api.get(`/metrics/projects/${projectId}/quality-trends`, { params: { days } }),
   // Phase 3: AI
-  anomalies: (projectId: Id) => api.get(`/metrics/projects/${projectId}/anomalies`),
+  anomalies: (projectId: Id, params: Params = {}) => api.get(`/metrics/projects/${projectId}/anomalies`, { params }),
   sprintPrediction: (sprintId: Id) => api.get(`/metrics/sprints/${sprintId}/prediction`),
   deliveryPrediction: (projectId: Id) => api.get(`/metrics/projects/${projectId}/delivery-prediction`),
   // Phase 4: Dashboard & alerts
@@ -295,6 +321,20 @@ export const authApi = {
   login: (data: Data) => api.post('/auth/login', data),
   register: (data: Data) => api.post('/auth/register', data),
   me: () => api.get('/auth/me'),
+  // E27: OIDC login returns { auth_url }; the one-time state arrives as an HttpOnly cookie.
+  oidcLogin: () => api.get('/auth/oidc/login'),
+  // B2: trade the one-time browser OIDC handoff code for the same JWT session.
+  oidcHandoff: (data: Data) => api.post('/auth/oidc/handoff', data),
+};
+
+// P07: two-proof OAuth identity rebind. Preview is a read-only dry run; the
+// confirmation code is returned once and then carried on the OIDC callback via
+// the short-lived HttpOnly cookie rdtools_oidc_rebind (same browser) or a POST
+// form field rebind_code (programmatic/cross-device). No admin endpoint writes
+// external_id directly.
+export const oauthRebindApi = {
+  preview: (data: Data) => api.post('/auth/oauth/rebind/preview', data),
+  createConfirmation: (data: Data) => api.post('/auth/oauth/rebind/confirmations', data),
 };
 
 // Global-administrator user lifecycle. Response fields never include password
@@ -538,7 +578,7 @@ export const notificationPreferencesApi = {
 };
 
 export const auditLogsApi = {
-  list: (params: Params) => api.get('/audit-logs', { params }),
+  list: (params: Params) => api.get('/audit-logs/', { params }),
   get: (id: Id) => api.get(`/audit-logs/${id}`),
 };
 
@@ -728,4 +768,88 @@ export const fiveWhysApi = {
 // Feature switches (JR-B01): module visibility behind the default navigation.
 export const featuresApi = {
   list: () => api.get('/features'),
+};
+
+// E22: enterprise process templates (system templates are read-only, 409 on write).
+export const processTemplatesApi = {
+  list: (params: Params = {}) => api.get('/process-templates', { params }),
+  get: (id: Id) => api.get(`/process-templates/${id}`),
+  create: (data: Data) => api.post('/process-templates', data),
+  update: (id: Id, data: Data) => api.put(`/process-templates/${id}`, data),
+  delete: (id: Id) => api.delete(`/process-templates/${id}`),
+};
+
+// E22: team norms with project scope and optimistic version check (409 on mismatch).
+export const teamNormsApi = {
+  get: (teamId: Id, projectId?: Id) =>
+    api.get(`/teams/${teamId}/norms`, { params: projectId ? { project_id: projectId } : {} }),
+  put: (teamId: Id, data: Data) => api.put(`/teams/${teamId}/norms`, data),
+};
+
+// E25: AI FinOps report, benefit rate and human effort inputs (explicit ai_finops grants).
+export const aiFinopsApi = {
+  report: (projectId: Id, params: Params = {}) =>
+    api.get(`/enterprise/projects/${projectId}/ai-finops`, { params }),
+  setRate: (projectId: Id, data: Data) =>
+    api.put(`/enterprise/projects/${projectId}/ai-finops/rate`, data),
+  listEffortInputs: (projectId: Id, params: Params = {}) =>
+    api.get(`/projects/${projectId}/ai-effort-inputs`, { params }),
+  createEffortInput: (projectId: Id, data: Data) =>
+    api.post(`/projects/${projectId}/ai-effort-inputs`, data),
+  updateEffortInput: (inputId: Id, data: Data) => api.put(`/ai-effort-inputs/${inputId}`, data),
+  deleteEffortInput: (inputId: Id) => api.delete(`/ai-effort-inputs/${inputId}`),
+};
+
+// E27: organizations and row-level isolation switch (platform administrator only).
+export const organizationsApi = {
+  list: () => api.get('/enterprise/organizations'),
+  create: (data: Data) => api.post('/enterprise/organizations', data),
+  bindPortfolio: (orgId: Id, portfolioId: Id) =>
+    api.post(`/enterprise/organizations/${orgId}/portfolios/${portfolioId}`),
+  setIsolation: (orgId: Id, data: Data) =>
+    api.put(`/enterprise/organizations/${orgId}/isolation`, data),
+  // P06: explicit, audited ownership backfill. Dry-run unless apply=true with
+  // the digest returned by the preview.
+  backfill: (data: Data) => api.post('/enterprise/organizations/backfill', data),
+};
+
+// SCIM Groups explicit organization mappings (platform administrator only).
+// SCIM 2.0 service-token endpoints (/scim/v2/Groups*) are called by the IdP
+// directly and never through the browser client.
+export const scimGroupMappingsApi = {
+  list: (params: Params = {}) => api.get('/enterprise/scim/group-mappings', { params }),
+  create: (data: Data) => api.post('/enterprise/scim/group-mappings', data),
+  remove: (mappingId: Id) => api.delete(`/enterprise/scim/group-mappings/${mappingId}`),
+};
+
+// E28: persisted metric anomalies, acknowledge/dismiss and per-project thresholds.
+export const anomaliesApi = {
+  list: (projectId: Id, params: Params = {}) =>
+    api.get(`/metrics/projects/${projectId}/anomalies`, { params }),
+  acknowledge: (projectId: Id, anomalyId: Id) =>
+    api.post(`/metrics/projects/${projectId}/anomalies/${anomalyId}/acknowledge`),
+  dismiss: (projectId: Id, anomalyId: Id) =>
+    api.post(`/metrics/projects/${projectId}/anomalies/${anomalyId}/dismiss`),
+  getThresholds: (projectId: Id) =>
+    api.get(`/metrics/projects/${projectId}/anomaly-thresholds`),
+  putThresholds: (projectId: Id, data: Data) =>
+    api.put(`/metrics/projects/${projectId}/anomaly-thresholds`, data),
+};
+
+// E28: agent run listing, full trace and persisted event replay (new /agent-runs surface).
+export const agentRunsApi = {
+  list: (params: Params = {}) => api.get('/agent-runs', { params }),
+  trace: (runId: Id) => api.get(`/agent-runs/${runId}/trace`),
+  events: (runId: Id, afterSeq = 0) =>
+    api.get(`/agent-runs/${runId}/events`, { params: { after_seq: afterSeq } }),
+};
+
+// E28: administrator system health snapshot (components, queue, scheduler, recent failures).
+export const systemHealthApi = {
+  get: () => api.get('/admin/system-health'),
+};
+
+// E23/E24: published coding evidence for a work item (PR back-links, PR metrics, CI checks).
+export const codingEvidenceApi = {
+  get: (workItemId: Id) => api.get(`/ai-governance/work-items/${workItemId}/coding-evidence`),
 };

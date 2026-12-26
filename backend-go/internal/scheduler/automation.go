@@ -4,13 +4,28 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/jackc/pgx/v5"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
-// weekly enqueues due AI draft intents for active weekly rules within the caller’s transaction.
+// scheduledDraftWindow describes one scheduled AI report draft window.
+type scheduledDraftWindow struct {
+	trigger string
+	kind    string
+	start   string
+	end     string
+	source  string
+	dedupe  string
+	payload map[string]any
+}
+
+// weekly enqueues due AI draft intents for active weekly and pilot rules within
+// the caller's transaction. Both schedules share the Monday UTC 09:00 tick:
+// weekly reports cover the previous 7 days, AI pilot reports cover the trailing
+// 30 days ending yesterday, and both dedupe on rule + version + window start.
 func weekly(ctx context.Context, tx pgx.Tx, project string, now time.Time) (int, error) {
-	rows, e := tx.Query(ctx, `SELECT id::text,version,action_config,created_by_id::text FROM automation_rules WHERE project_id=$1::uuid AND trigger='weekly_schedule' AND action='generate_ai_draft' AND is_active ORDER BY id`, project)
+	rows, e := tx.Query(ctx, `SELECT id::text,version,action_config,created_by_id::text,trigger FROM automation_rules WHERE project_id=$1::uuid AND trigger IN ('weekly_schedule','pilot_schedule') AND action='generate_ai_draft' AND is_active ORDER BY id`, project)
 	if e != nil {
 		return 0, e
 	}
@@ -19,11 +34,12 @@ func weekly(ctx context.Context, tx pgx.Tx, project string, now time.Time) (int,
 		version  int
 		config   *string
 		reviewer *string
+		trigger  string
 	}
 	rules := []rule{}
 	for rows.Next() {
 		var r rule
-		if e = rows.Scan(&r.id, &r.version, &r.config, &r.reviewer); e != nil {
+		if e = rows.Scan(&r.id, &r.version, &r.config, &r.reviewer, &r.trigger); e != nil {
 			rows.Close()
 			return 0, e
 		}
@@ -35,9 +51,11 @@ func weekly(ctx context.Context, tx pgx.Tx, project string, now time.Time) (int,
 		return 0, e
 	}
 	count := 0
-	start := Day(now).AddDate(0, 0, -7).Format("2006-01-02")
-	end := Day(now).AddDate(0, 0, -1).Format("2006-01-02")
-	source := "weekly_report:" + start + ":" + end
+	weekStart := Day(now).AddDate(0, 0, -7).Format("2006-01-02")
+	weekEnd := Day(now).AddDate(0, 0, -1).Format("2006-01-02")
+	pilotEnd := Day(now).AddDate(0, 0, -1)
+	pilotStart := pilotEnd.AddDate(0, 0, -29).Format("2006-01-02")
+	pilotEndText := pilotEnd.Format("2006-01-02")
 	for _, r := range rules {
 		var config map[string]any
 		if r.config == nil {
@@ -46,12 +64,33 @@ func weekly(ctx context.Context, tx pgx.Tx, project string, now time.Time) (int,
 		if e = json.Unmarshal([]byte(*r.config), &config); e != nil {
 			return 0, e
 		}
-		if len(config) != 1 || config["kind"] != "weekly_report" {
-			return 0, fmt.Errorf("automation %s invalid weekly config", r.id)
+		expectedKind := "weekly_report"
+		if r.trigger == "pilot_schedule" {
+			expectedKind = "pilot_report"
 		}
-		dedupe := fmt.Sprintf("%s:%d:weekly:%s", r.id, r.version, start)
-		key := AutomationKey(dedupe)
-		payload, e := json.Marshal(map[string]any{"kind": AIAutomation, "project_id": project, "scheduled_for": now, "rule_id": r.id, "rule_version": r.version, "trigger": "weekly_schedule", "draft_kind": "weekly_report", "source_ref": source, "source_revision": nil, "reviewer_id": r.reviewer, "dedupe_key": dedupe, "week_start": start, "week_end": end})
+		if len(config) != 1 || config["kind"] != expectedKind {
+			return 0, fmt.Errorf("automation %s invalid %s config", r.id, r.trigger)
+		}
+		window := scheduledDraftWindow{trigger: r.trigger, kind: expectedKind}
+		if r.trigger == "pilot_schedule" {
+			window.start, window.end = pilotStart, pilotEndText
+			window.source = "pilot_report:" + window.start + ":" + window.end
+			window.dedupe = fmt.Sprintf("%s:%d:pilot:%s", r.id, r.version, window.start)
+		} else {
+			window.start, window.end = weekStart, weekEnd
+			window.source = "weekly_report:" + window.start + ":" + window.end
+			window.dedupe = fmt.Sprintf("%s:%d:weekly:%s", r.id, r.version, window.start)
+		}
+		key := AutomationKey(window.dedupe)
+		window.payload = map[string]any{"kind": AIAutomation, "project_id": project, "scheduled_for": now, "rule_id": r.id, "rule_version": r.version, "trigger": r.trigger, "draft_kind": window.kind, "source_ref": window.source, "source_revision": nil, "reviewer_id": r.reviewer, "dedupe_key": window.dedupe}
+		if r.trigger == "pilot_schedule" {
+			window.payload["date_from"] = window.start
+			window.payload["date_to"] = window.end
+		} else {
+			window.payload["week_start"] = window.start
+			window.payload["week_end"] = window.end
+		}
+		payload, e := json.Marshal(window.payload)
 		if e != nil {
 			return 0, e
 		}
@@ -73,8 +112,8 @@ func weekly(ctx context.Context, tx pgx.Tx, project string, now time.Time) (int,
 			nested.Rollback(ctx)
 			return 0, e
 		}
-		event, _ := json.Marshal(map[string]string{"trigger": "weekly_schedule", "source_ref": source})
-		tag, e := nested.Exec(ctx, `INSERT INTO automation_runs(id,rule_id,status,event_payload,result,idempotency_key,job_id,reviewer_id,source_ref,source_revision,rule_version,created_at,updated_at) VALUES(gen_random_uuid(),$1::uuid,'pending',$2,'等待后台处理',$3,$4::uuid,$5::uuid,$6,NULL,$7,now(),now()) ON CONFLICT(idempotency_key) DO NOTHING`, r.id, string(event), key, jobID, r.reviewer, source, r.version)
+		event, _ := json.Marshal(map[string]string{"trigger": r.trigger, "source_ref": window.source})
+		tag, e := nested.Exec(ctx, `INSERT INTO automation_runs(id,rule_id,status,event_payload,result,idempotency_key,job_id,reviewer_id,source_ref,source_revision,rule_version,created_at,updated_at) VALUES(gen_random_uuid(),$1::uuid,'pending',$2,'等待后台处理',$3,$4::uuid,$5::uuid,$6,NULL,$7,now(),now()) ON CONFLICT(idempotency_key) DO NOTHING`, r.id, string(event), key, jobID, r.reviewer, window.source, r.version)
 		if e != nil {
 			nested.Rollback(ctx)
 			return 0, e

@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/woyin/RDTools/backend-go/internal/config"
@@ -107,6 +108,7 @@ type Client struct {
 // NewClient resolves the configured provider. A missing key or model is a
 // 503 ai_not_configured failure: the caller must not write a draft row.
 func NewClient(settings config.AISettings) (*Client, error) {
+	ApplyPricingSettings(settings)
 	if settings.StubResponses {
 		// Fail closed: stub mode must never produce a real upstream call.
 		return nil, &Error{
@@ -374,6 +376,16 @@ type pricingRow struct {
 	outputPerM float64
 }
 
+// PricingRule is an explicit, operator-configured model price (USD per million
+// tokens). It is matched against the full model name, case-insensitively and
+// trimmed, and takes precedence over the built-in catalog. Rates are never
+// invented: a model with no rule and no catalog match stays unpriced.
+type PricingRule struct {
+	Model      string
+	InputPerM  float64
+	OutputPerM float64
+}
+
 // pricingCatalog keeps Python's order: the first substring match wins, so
 // "gpt-4o-mini" is priced by "gpt-4o" exactly as in Python. Python stays the
 // source of truth for these numbers.
@@ -384,18 +396,76 @@ var pricingCatalog = []pricingRow{
 	{"gpt-4o-mini", 0.15, 0.60},
 }
 
+var (
+	pricingMu        sync.RWMutex
+	pricingOverrides []pricingRow
+)
+
+// SetPricingOverrides replaces the explicit price mapping. Only positive
+// finite rates for non-empty model names are kept; anything else is dropped so
+// a bad rule can never price a model as free.
+func SetPricingOverrides(rules []PricingRule) {
+	rows := make([]pricingRow, 0, len(rules))
+	for _, rule := range rules {
+		model := strings.ToLower(strings.TrimSpace(rule.Model))
+		if model == "" || math.IsNaN(rule.InputPerM) || math.IsInf(rule.InputPerM, 0) ||
+			math.IsNaN(rule.OutputPerM) || math.IsInf(rule.OutputPerM, 0) ||
+			rule.InputPerM <= 0 || rule.OutputPerM <= 0 {
+			continue
+		}
+		rows = append(rows, pricingRow{match: model, inputPerM: rule.InputPerM, outputPerM: rule.OutputPerM})
+	}
+	pricingMu.Lock()
+	pricingOverrides = rows
+	pricingMu.Unlock()
+}
+
+// ApplyPricingSettings maps the configured explicit prices into the pricing
+// lookup. Callers pass the same AISettings they build clients from, so the
+// effective prices always match the active configuration.
+func ApplyPricingSettings(settings config.AISettings) {
+	rules := make([]PricingRule, 0, len(settings.Pricing))
+	for _, rule := range settings.Pricing {
+		rules = append(rules, PricingRule{Model: rule.Model, InputPerM: rule.InputPerM, OutputPerM: rule.OutputPerM})
+	}
+	SetPricingOverrides(rules)
+}
+
+// lookupPricing resolves one model name to a price row and its source
+// ("configured" for explicit rules, "catalog" for the built-in list).
+func lookupPricing(model string) (pricingRow, string, bool) {
+	normalized := strings.ToLower(strings.TrimSpace(model))
+	if normalized == "" {
+		return pricingRow{}, "", false
+	}
+	pricingMu.RLock()
+	overrides := pricingOverrides
+	pricingMu.RUnlock()
+	for index := range overrides {
+		if overrides[index].match == normalized {
+			return overrides[index], "configured", true
+		}
+	}
+	for index := range pricingCatalog {
+		if strings.Contains(normalized, pricingCatalog[index].match) {
+			return pricingCatalog[index], "catalog", true
+		}
+	}
+	return pricingRow{}, "", false
+}
+
+// PricingKnown reports whether a model has an explicit or catalog price and
+// where that price came from. An unknown model returns false.
+func PricingKnown(model string) (bool, string) {
+	_, source, known := lookupPricing(model)
+	return known, source
+}
+
 // EstimateCostUSD reports a reservation cost only when the model's price is
 // known; an unknown model has no estimated cost in Python either.
 func EstimateCostUSD(model string, promptTokens, completionTokens int) (float64, bool) {
-	normalized := strings.ToLower(model)
-	var pricing *pricingRow
-	for index := range pricingCatalog {
-		if strings.Contains(normalized, pricingCatalog[index].match) {
-			pricing = &pricingCatalog[index]
-			break
-		}
-	}
-	if pricing == nil {
+	pricing, _, known := lookupPricing(model)
+	if !known {
 		return 0, false
 	}
 	prompt := float64(promptTokens) / 1_000_000 * pricing.inputPerM

@@ -1,0 +1,26 @@
+name: Incremental frontend checks
+description: Cache TypeScript build information and content-based ESLint results.
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      env:
+        CONFIG: ${{ hashFiles('frontend/package*.json', 'frontend/tsconfig*.json', 'frontend/eslint.config.*') }}
+      run: echo "prefix=checks-v1-${RUNNER_OS}-${RUNNER_ARCH}-$(node -v)-${CONFIG}-" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/rdtools-checks
+        key: ${{ steps.key.outputs.prefix }}${{ hashFiles('frontend/src/**', 'frontend/e2e/**', 'frontend/scripts/**', 'frontend/*.js', 'frontend/*.ts') }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+    - shell: bash
+      working-directory: frontend
+      run: |
+        dir="$RUNNER_TEMP/rdtools-checks"
+        mkdir -p "$dir"
+        npm run typecheck -- --incremental --tsBuildInfoFile "$dir/tsbuildinfo" & types=$!
+        npm run lint -- --cache --cache-strategy content --cache-location "$dir/eslintcache" & lint=$!
+        status=0
+        wait "$types" || status=1
+        wait "$lint" || status=1
+        exit "$status"

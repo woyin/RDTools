@@ -1,0 +1,53 @@
+name: Go dependencies and compiler cache
+description: Restore the shared toolchain-specific cache and optionally populate race builds.
+inputs:
+  populate:
+    description: Only static checks and scheduled warmup write the cache
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: backend-go/go.mod
+        cache: false
+    - id: keys
+      shell: bash
+      working-directory: backend-go
+      env:
+        DEPS: ${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}
+      run: |
+        prefix="go-v4-${RUNNER_OS}-${RUNNER_ARCH}-$(go env GOVERSION)-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=${prefix}${DEPS}-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+        echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+        echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@v6
+      id: cache
+      with:
+        path: |
+          ${{ steps.keys.outputs.build }}
+          ${{ steps.keys.outputs.modules }}
+        key: ${{ steps.keys.outputs.key }}
+        restore-keys: ${{ steps.keys.outputs.prefix }}
+    - if: inputs.populate == 'true' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: backend-go
+      run: |
+        go mod download
+        go mod verify
+    - if: inputs.populate == 'true'
+      shell: bash
+      working-directory: backend-go
+      run: go build ./...
+    - if: inputs.populate == 'true' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: backend-go
+      run: go test -race -count=1 -run '^$' ./...
+    - uses: actions/cache/save@v6
+      if: inputs.populate == 'true' && steps.cache.outputs.cache-hit != 'true'
+      with:
+        path: |
+          ${{ steps.keys.outputs.build }}
+          ${{ steps.keys.outputs.modules }}
+        key: ${{ steps.keys.outputs.key }}

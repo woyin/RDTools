@@ -317,3 +317,65 @@ func TestProjectCRUDPermissionsPG(t *testing.T) {
 	projectCRUDExpect(t, do("GET", project+"/workload", nil), 403)
 	projectCRUDExpect(t, do("GET", project+"/overview", nil), 200)
 }
+
+func TestProjectCRUDOrgIsolationPG(t *testing.T) {
+	h := projectCRUDHarness(t)
+	ctx := context.Background()
+	suffix := harnessSuffix(t)
+	var orgA, orgB, userA, projectA, projectB string
+	if err := h.Pool.QueryRow(ctx, `INSERT INTO organizations(id,slug,name,isolation_mode) VALUES(gen_random_uuid(),$1,$2,'strict') RETURNING id::text`, "oa-"+suffix, "组织A").Scan(&orgA); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Pool.QueryRow(ctx, `INSERT INTO organizations(id,slug,name,isolation_mode) VALUES(gen_random_uuid(),$1,$2,'strict') RETURNING id::text`, "ob-"+suffix, "组织B").Scan(&orgB); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Pool.QueryRow(ctx, `INSERT INTO users(id,username,email,is_active,role,organization_id) VALUES(gen_random_uuid(),$1,$2,true,'member',$3::uuid) RETURNING id::text`, "orgu-"+suffix, "orgu-"+suffix+"@example.test", orgA).Scan(&userA); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Pool.QueryRow(ctx, `INSERT INTO projects(id,name,key,status,owner_id,organization_id) VALUES(gen_random_uuid(),'A项目',$1,'active',$2::uuid,$3::uuid) RETURNING id::text`, "OA"+strings.ToUpper(suffix[:5]), userA, orgA).Scan(&projectA); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Pool.QueryRow(ctx, `INSERT INTO projects(id,name,key,status,owner_id,organization_id) VALUES(gen_random_uuid(),'B项目',$1,'active',$2::uuid,$3::uuid) RETURNING id::text`, "OB"+strings.ToUpper(suffix[:5]), h.UserID, orgB).Scan(&projectB); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := h.Pool.Exec(ctx, `DELETE FROM projects WHERE id IN ($1::uuid, $2::uuid)`, projectA, projectB); err != nil {
+			t.Errorf("cleanup org projects: %v", err)
+		}
+		if _, err := h.Pool.Exec(ctx, `DELETE FROM users WHERE id=$1::uuid`, userA); err != nil {
+			t.Errorf("cleanup org user: %v", err)
+		}
+		if _, err := h.Pool.Exec(ctx, `DELETE FROM organizations WHERE id IN ($1::uuid, $2::uuid)`, orgA, orgB); err != nil {
+			t.Errorf("cleanup orgs: %v", err)
+		}
+	})
+	token, err := security.IssueToken(h.Server.cfg.JWTSecret, userA, 0, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	do := func(method, path string) *httptest.ResponseRecorder {
+		return projectCRUDRequest(h, token, method, path, nil)
+	}
+	w := do("GET", "/api/v1/projects/")
+	projectCRUDExpect(t, w, 200)
+	body := w.Body.String()
+	if !strings.Contains(body, projectA) || strings.Contains(body, projectB) {
+		t.Fatalf("strict org list leaked: %s", body)
+	}
+	projectCRUDExpect(t, do("GET", "/api/v1/projects/"+projectA), 200)
+	projectCRUDExpect(t, do("GET", "/api/v1/projects/"+projectB), 404)
+	// Relaxing the caller's own organization does not open the other tenant:
+	// organization B is still strict, so its project stays hidden (404) while
+	// the caller keeps reading its own organization's project.
+	if _, err := h.Pool.Exec(ctx, `UPDATE organizations SET isolation_mode='portfolio_logical' WHERE id=$1::uuid`, orgA); err != nil {
+		t.Fatal(err)
+	}
+	projectCRUDExpect(t, do("GET", "/api/v1/projects/"+projectB), 404)
+	projectCRUDExpect(t, do("GET", "/api/v1/projects/"+projectA), 200)
+	// Only when no organization is strict any more does the cross-organization
+	// project become a plain permission error instead of a hidden 404.
+	if _, err := h.Pool.Exec(ctx, `UPDATE organizations SET isolation_mode='portfolio_logical' WHERE id=$1::uuid`, orgB); err != nil {
+		t.Fatal(err)
+	}
+	projectCRUDExpect(t, do("GET", "/api/v1/projects/"+projectB), 403)
+}

@@ -28,6 +28,9 @@ type automationJobInput struct {
 	Revision    *int    `json:"source_revision"`
 	WeekStart   string  `json:"week_start"`
 	WeekEnd     string  `json:"week_end"`
+	DateFrom    string  `json:"date_from"`
+	DateTo      string  `json:"date_to"`
+	SprintID    string  `json:"sprint_id"`
 }
 
 // ExecuteAIAutomationTx executes a queued automation with its draft and usage in
@@ -73,10 +76,7 @@ func (s *Store) ExecuteAIAutomationTx(ctx context.Context, tx pgx.Tx, job, proje
 		return AIAutomationOutcome{}, err
 	}
 	feature, err := validateAutomationConfig(trigger, action, config)
-	expectedKind := "requirement_refinement"
-	if trigger == "weekly_schedule" {
-		expectedKind = "weekly_report"
-	}
+	expectedKind, _, _ := aiAutomationDraftKind(trigger)
 	if err != nil || !automationRuleMatchesJob(in, feature, active, version, trigger, expectedKind, author) {
 		return finish("skipped", "automation_rule_changed", "规则已停用或版本已更新", nil)
 	}
@@ -122,6 +122,10 @@ func (s *Store) automationExecuteAuthorizedDraft(ctx context.Context, tx pgx.Tx,
 		plan, err = prepareAutomationRefinement(ctx, tx, p, project, in)
 	case "weekly_report":
 		plan, err = s.prepareAutomationWeeklyReport(ctx, tx, p, project, in)
+	case "pilot_report":
+		plan, err = s.prepareAutomationPilotReport(ctx, tx, p, project, in)
+	case "retrospective_report":
+		plan, err = s.prepareAutomationRetrospectiveReport(ctx, tx, p, project, in)
 	}
 	if automationPermissionDenied(err) {
 		return finish("skipped", "automation_authorization_changed", "项目权限或 AI 功能开关已变化，未生成草稿", nil)
@@ -233,8 +237,13 @@ func automationPersistDraftOutcome(ctx context.Context, tx pgx.Tx, job, project,
 			hash = sha256Hex(data)
 		}
 		source := in.Source
-		if in.Kind == "weekly_report" {
+		switch in.Kind {
+		case "weekly_report":
 			source = "weekly:" + in.WeekStart + ":" + in.WeekEnd
+		case "pilot_report":
+			source = "pilot:" + in.DateFrom + ":" + in.DateTo
+		case "retrospective_report":
+			source = "retrospective:" + in.SprintID
 		}
 		err = tx.QueryRow(ctx, `INSERT INTO ai_drafts(id,project_id,kind,created_by,payload_schema_version,payload,revision,source_ref,source_revision,source_hash,generation_mode,generation_model,prompt_version,status) VALUES (gen_random_uuid(),$1::uuid,$2,$3::uuid,1,$4::json,1,$5,$6,$7,$8,$9,$10,'pending') RETURNING id::text`, project, plan.kind, author, string(data), source, in.Revision, hash, plan.mode, model, plan.promptVersion).Scan(&id)
 		if err != nil {

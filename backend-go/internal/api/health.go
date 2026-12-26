@@ -21,17 +21,47 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte("ok\n"))
 }
 
+// dependencyComponents probes the database, Redis and the durable queue. The
+// returned status is "degraded" when any of them is unhealthy.
+func (s *Server) dependencyComponents(ctx context.Context) (map[string]any, string) {
+	components := map[string]any{}
+	status := "ok"
+	dbOK, dbLatency := false, 0.0
+	if s.store != nil {
+		dbOK, dbLatency = s.store.DatabaseProbe(ctx)
+	}
+	components["database"] = map[string]any{"ok": dbOK, "latency_ms": dbLatency}
+	if !dbOK {
+		status = "degraded"
+	}
+	redisOK, redisLatency, configured := RedisProbe(ctx, s.cfg.EventsRedisURL)
+	components["redis"] = map[string]any{"ok": redisOK, "latency_ms": redisLatency, "configured": configured}
+	if !redisOK {
+		status = "degraded"
+	}
+	queue := map[string]any{"ok": false, "oldest_pending_seconds": 0.0, "leased_timeout_count": 0, "failure_rate_1h": 0.0}
+	if s.store != nil {
+		if health, err := s.store.QueueHealth(ctx); err == nil {
+			queue = map[string]any{
+				"ok":                     health.OK,
+				"oldest_pending_seconds": health.OldestPendingSeconds,
+				"leased_timeout_count":   health.LeasedTimeoutCount,
+				"failure_rate_1h":        health.FailureRate1h,
+			}
+			if !health.OK {
+				status = "degraded"
+			}
+		}
+	}
+	components["queue"] = queue
+	return components, status
+}
+
 func (s *Server) healthData(ctx context.Context, checkDB bool) healthResponse {
 	components := map[string]any{}
 	status := "ok"
 	if checkDB {
-		started := time.Now()
-		healthy := "healthy"
-		if err := s.store.Ping(ctx); err != nil {
-			status = "degraded"
-			healthy = "unhealthy"
-		}
-		components["database"] = map[string]any{"status": healthy, "response_time_ms": math.Round(float64(time.Since(started).Microseconds())/10) / 100}
+		components, status = s.dependencyComponents(ctx)
 	}
 	return healthResponse{Status: status, UptimeSeconds: math.Round(time.Since(s.startedAt).Seconds()*100) / 100, Components: components, Timestamp: time.Now().UTC().Format("2006-01-02T15:04:05Z07:00")}
 }

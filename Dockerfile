@@ -3,8 +3,9 @@ WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+RUN npm run build
 ARG GIT_COMMIT=unknown
-RUN printf '{"commit":"%s"}\n' "$GIT_COMMIT" > public/version.json && npm run build
+RUN printf '{"commit":"%s"}\n' "$GIT_COMMIT" > dist/version.json
 
 FROM golang:1.26-alpine AS build
 WORKDIR /src
@@ -17,13 +18,13 @@ RUN CGO_ENABLED=0 go build -trimpath -o /out/rdtools-server ./cmd/server && \
     CGO_ENABLED=0 go build -trimpath -o /out/rdtools-mcp ./cmd/mcp
 
 FROM alpine@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
-ARG GIT_COMMIT=unknown
-ENV RDTOOLS_BUILD_COMMIT=$GIT_COMMIT RDTOOLS_LISTEN_ADDR=:8000
 RUN apk add --no-cache ca-certificates git tzdata && \
     addgroup -S rdtools && adduser -S -G rdtools rdtools && \
     mkdir -p /app/uploads /app/code_agent_workspaces && chown -R rdtools:rdtools /app
 COPY --from=build /out/ /usr/local/bin/
 COPY --from=frontend /frontend/dist /app/static
+ARG GIT_COMMIT=unknown
+ENV RDTOOLS_BUILD_COMMIT=$GIT_COMMIT RDTOOLS_LISTEN_ADDR=:8000
 WORKDIR /app
 USER rdtools
 EXPOSE 8000 8081

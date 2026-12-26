@@ -2683,5 +2683,190 @@
     "method": "GET",
     "path": "/metrics",
     "endpoint": "app.main.metrics_endpoint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects/preview-template",
+    "endpoint": "go.api.project_templates.preview"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/process-templates",
+    "endpoint": "go.api.process_templates.list"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/process-templates",
+    "endpoint": "go.api.process_templates.create"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/process-templates/{template_id}",
+    "endpoint": "go.api.process_templates.get"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/process-templates/{template_id}",
+    "endpoint": "go.api.process_templates.update"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/process-templates/{template_id}",
+    "endpoint": "go.api.process_templates.delete"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/{team_id}/norms",
+    "endpoint": "go.api.team_norms.get"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/teams/{team_id}/norms",
+    "endpoint": "go.api.team_norms.put"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/traceability/projects/{project_id}/matrix",
+    "endpoint": "go.api.traceability.matrix"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/enterprise/projects/{project_id}/ai-finops",
+    "endpoint": "go.api.ai_finops.report"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/enterprise/projects/{project_id}/ai-finops/rate",
+    "endpoint": "go.api.ai_finops.set_rate"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/ai-effort-inputs",
+    "endpoint": "go.api.ai_finops.list_effort_inputs"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects/{project_id}/ai-effort-inputs",
+    "endpoint": "go.api.ai_finops.create_effort_input"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/ai-effort-inputs/{input_id}",
+    "endpoint": "go.api.ai_finops.update_effort_input"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/ai-effort-inputs/{input_id}",
+    "endpoint": "go.api.ai_finops.delete_effort_input"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/enterprise/organizations",
+    "endpoint": "go.api.organizations.list"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/enterprise/organizations",
+    "endpoint": "go.api.organizations.create"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/enterprise/organizations/{org_id}/portfolios/{portfolio_id}",
+    "endpoint": "go.api.organizations.bind_portfolio"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/enterprise/organizations/{org_id}/isolation",
+    "endpoint": "go.api.organizations.set_isolation"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/oidc/login",
+    "endpoint": "go.api.oauth.oidc_login"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/oidc/handoff",
+    "endpoint": "go.api.oauth.oidc_handoff_exchange"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/oauth/oidc/callback",
+    "endpoint": "go.api.oauth.oidc_callback"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/scim/v2/Users",
+    "endpoint": "go.api.scim.list_users"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/scim/v2/Users",
+    "endpoint": "go.api.scim.create_user"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/scim/v2/Users/{user_id}",
+    "endpoint": "go.api.scim.get_user"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/scim/v2/Users/{user_id}",
+    "endpoint": "go.api.scim.patch_user"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/scim/v2/Users/{user_id}",
+    "endpoint": "go.api.scim.delete_user"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/scim/v2/Groups",
+    "endpoint": "go.api.scim.list_groups"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/scim/v2/ServiceProviderConfig",
+    "endpoint": "go.api.scim.service_provider_config"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/metrics/projects/{project_id}/anomalies/{anomaly_id}/acknowledge",
+    "endpoint": "go.api.anomalies.acknowledge"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/metrics/projects/{project_id}/anomalies/{anomaly_id}/dismiss",
+    "endpoint": "go.api.anomalies.dismiss"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/anomaly-thresholds",
+    "endpoint": "go.api.anomalies.get_thresholds"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/metrics/projects/{project_id}/anomaly-thresholds",
+    "endpoint": "go.api.anomalies.put_thresholds"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/agent-runs",
+    "endpoint": "go.api.agent_trace.list_runs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/agent-runs/{run_id}/trace",
+    "endpoint": "go.api.agent_trace.trace"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/agent-runs/{run_id}/events",
+    "endpoint": "go.api.agent_trace.events"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/system-health",
+    "endpoint": "go.api.system_health.get"
   }
 ]

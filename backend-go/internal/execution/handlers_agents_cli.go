@@ -34,9 +34,17 @@ func (b *codingOutput) Write(p []byte) (int, error) {
 }
 
 func codingCommand(ctx context.Context, dir, input, command string, args ...string) (string, string, error) {
+	return codingCommandWithEnv(ctx, dir, input, nil, command, args...)
+}
+
+// codingCommandWithEnv runs a coding command with the stripped sandbox
+// environment plus an explicit allowlisted set of extra variables (used only
+// to pass a trusted local DOCKER_HOST to the docker CLI).
+func codingCommandWithEnv(ctx context.Context, dir, input string, extraEnv []string, command string, args ...string) (string, string, error) {
 	cmd := osexec.CommandContext(ctx, command, args...)
 	cmd.Dir = dir
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0"}
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0"}
+	cmd.Env = append(env, extraEnv...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 2 * time.Second
@@ -62,26 +70,25 @@ func codingGit(ctx context.Context, dir string, args ...string) (string, error) 
 }
 
 func executeCodingCLI(ctx context.Context, task CodingRunTask, cli store.CodingCLI, source string) (CodingRunResult, error) {
+	return executeCodingCLIWithRunner(ctx, task, cli, source, SelectSandboxRunner())
+}
+
+// executeCodingCLIWithRunner runs the configured coding CLI inside the selected
+// sandbox runner, then captures the staged diff and target tree.
+func executeCodingCLIWithRunner(ctx context.Context, task CodingRunTask, cli store.CodingCLI, source string, runner SandboxRunner) (CodingRunResult, error) {
 	var result CodingRunResult
 	if !filepath.IsAbs(source) {
 		return result, errors.New("coding repository requires an absolute local_path")
 	}
-	if _, err := codingGit(ctx, task.Workspace, "clone", "--no-local", "--no-hardlinks", "--", source, "."); err != nil {
-		return result, err
+	if runner == nil {
+		runner = SelectSandboxRunner()
 	}
-	if _, err := codingGit(ctx, task.Workspace, "remote", "remove", "origin"); err != nil {
-		return result, err
-	}
-	base, err := codingGit(ctx, task.Workspace, "rev-parse", "HEAD")
+	sandbox, err := runner.Run(ctx, SandboxRequest{RepoSource: source, Workspace: task.Workspace, Command: cli.Command, Args: cli.Args, Prompt: task.Prompt})
 	if err != nil {
 		return result, err
 	}
-	result.BaseRevision = strings.TrimSpace(base)
-	stdout, stderr, err := codingCommand(ctx, task.Workspace, task.Prompt, cli.Command, cli.Args...)
-	if err != nil {
-		return result, err
-	}
-	result.Summary = strings.ReplaceAll(strings.TrimSpace(stdout+"\n"+stderr), "\x00", "")
+	result.BaseRevision = sandbox.BaseRevision
+	result.Summary = strings.ReplaceAll(strings.TrimSpace(sandbox.Stdout+"\n"+sandbox.Stderr), "\x00", "")
 	if summary := []rune(result.Summary); len(summary) > 20000 {
 		result.Summary = string(summary[:20000])
 	}

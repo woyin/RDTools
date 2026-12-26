@@ -42,6 +42,8 @@ env:
 jobs:
   build:
     name: rdtools
+    outputs:
+      commit: ${{ steps.rev.outputs.sha }}
     # CI succeeded on the commit it tested; a version tag or a manual run
     # publishes unconditionally.
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
@@ -186,3 +188,17 @@ jobs:
             echo "$TAGS"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Keep tag and manual publishes separate from production deployment.
+  deploy:
+    needs: build
+    if: github.event_name == 'workflow_run'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/cd.yml
+    with:
+      commit: ${{ needs.build.outputs.commit }}
+    secrets:
+      DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+      DEPLOY_WEBHOOK_SECRET: ${{ secrets.DEPLOY_WEBHOOK_SECRET }}

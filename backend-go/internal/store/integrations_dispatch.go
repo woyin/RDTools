@@ -12,13 +12,19 @@ func DispatchIntegrationDelivery(ctx context.Context, tx pgx.Tx, d IntegrationDe
 		return ProcessCIBuild(ctx, tx, d)
 	}
 	switch d.Provider {
-	case "github", "gitlab":
+	case "github":
+		if GitHubLinkageEvent(d) {
+			return ProcessGitHubLinkage(ctx, tx, d)
+		}
 		if _, has := d.Payload["pull_request"]; has || integrationText(d.Payload["object_kind"]) == "merge_request" {
-			if d.Provider == "github" {
-				if err := observeGitHubPullRequestHead(ctx, tx, d); err != nil {
-					return err
-				}
+			if err := observeGitHubPullRequestHead(ctx, tx, d); err != nil {
+				return err
 			}
+			return processGitPortPullRequest(ctx, tx, d)
+		}
+		return processGitPortPush(ctx, tx, d)
+	case "gitlab":
+		if _, has := d.Payload["pull_request"]; has || integrationText(d.Payload["object_kind"]) == "merge_request" {
 			return processGitPortPullRequest(ctx, tx, d)
 		}
 		return processGitPortPush(ctx, tx, d)

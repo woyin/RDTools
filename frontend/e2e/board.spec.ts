@@ -20,13 +20,47 @@ async function makeApi(request: import('@playwright/test').APIRequestContext, to
 }
 
 async function openBoard(page: Page, token: string, projectKey: string): Promise<void> {
-  await page.goto('/');
-  await page.evaluate((t) => {
+  await page.addInitScript((t) => {
     localStorage.setItem('token', t);
   }, token);
   await page.goto(`/projects/${projectKey}/board`);
   await expect(page.getByTestId('board-mode-backlog')).toBeVisible();
 }
+
+test('governance: blocked drag opens spec, saves and permits a deliberate retry', async ({page,request}) => {
+  const token = await loginViaApi(request);
+  const api = await makeApi(request, token);
+  const project = await api('POST','/api/v1/projects',{name:'规格门禁验收',key:`GT${Date.now().toString(36).toUpperCase()}`});
+  await api('PUT',`/api/v1/ai-governance/projects/${project.id}/policy`,{require_spec_gate_on_start:true});
+  const item = await api('POST','/api/v1/work-items',{title:'补齐规格后重试',project_id:project.id});
+  await openBoard(page,token,project.key);
+  await dragCard(page,item.key,'board-column-in_progress');
+  const dialog=page.getByRole('dialog');
+  await expect(dialog).toContainText('补齐规格');
+  await dialog.getByRole('button',{name:'补充规格'}).click();
+  for(const label of ['问题陈述','可测验收标准','明确不做项','成功指标与埋点','上下文链接']) await dialog.getByLabel(label).fill(label==='上下文链接'?'https://example.org/spec':label);
+  await dialog.getByRole('button',{name:/确认/}).click();
+  await expect(dialog).toContainText('已保存');
+  expect((await api('GET',`/api/v1/work-items/${item.id}`)).status).toBe('needs_triage');
+  await dialog.getByRole('button',{name:'关闭'}).click();
+  await dragCard(page,item.key,'board-column-in_progress');
+  await expect(page.getByTestId('board-toast')).toContainText('已移动');
+  expect((await api('GET',`/api/v1/work-items/${item.id}`)).status).toBe('in_progress');
+  await api('PUT',`/api/v1/ai-governance/projects/${project.id}/policy`,{enforce_on_done:true,enabled_clauses:['contract_verified']});
+  await api('PATCH',`/api/v1/work-items/${item.id}/status`,{status:'needs_validation'});
+  await page.goto(`/browse/${item.key}`);
+  const status=page.getByTestId('detail-status-select');
+  await status.selectOption('done');
+  await expect(dialog).toContainText('接口契约校验');
+  await dialog.getByLabel('验证证据链接').fill('https://example.org/contract');
+  await dialog.getByRole('button',{name:'确认验证通过'}).click();
+  await expect(dialog).toContainText('证据已保存');
+  await dialog.getByRole('button',{name:'关闭'}).click();
+  await expect(status).toHaveValue('needs_validation');
+  await status.selectOption('done');
+  await expect(status).toHaveValue('done');
+  expect((await api('GET',`/api/v1/work-items/${item.id}`)).status).toBe('done');
+});
 
 async function cardKeysIn(page: Page, columnKey: string): Promise<string[]> {
   return page

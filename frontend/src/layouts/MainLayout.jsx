@@ -37,6 +37,8 @@ import {
   LayoutGrid,
   HelpCircle,
   Plus,
+  AlertTriangle,
+  HeartPulse,
 } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import CommandPalette from '../components/CommandPalette';
@@ -79,6 +81,8 @@ const iconMap = {
   award: Award,
   help: HelpCircle,
   user: User,
+  alert: AlertTriangle,
+  heart: HeartPulse,
 };
 
 const pageTitles = {
@@ -112,12 +116,21 @@ const pageTitles = {
   '/ai': 'AI助手',
   '/ai-agent': 'AI Agent',
   '/ai-sdlc': 'AI SDLC 编排',
+  '/ai-governance': 'AI4Coding 双闸门治理',
+  '/portfolio-governance': '项目群治理与容量',
+  '/wiki': '知识库 Wiki',
   '/metrics': '开发指标',
   '/my-work': '我的工作',
   '/pm-assessment': '项目经理考核',
   '/gantt': '甘特图',
   '/lean-kanban': '精益看板',
   '/five-whys': '五问法',
+  '/projects/wizard': '项目初始化向导',
+  '/process-templates': '企业流程模板',
+  '/enterprise': '组织与隔离',
+  '/audit-logs': '审计日志',
+  '/anomalies': '异常中心',
+  '/system-health': '系统健康',
 };
 
 function resolveUser(user, roleLabel) {

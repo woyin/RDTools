@@ -28,6 +28,9 @@ func (s *Store) MetricPrediction(ctx context.Context, p authz.Principal, id, kin
 	if err := authz.EnsureProjectPermission(ctx, s.pool, p, &project, authz.ResourceSprints, authz.ActionView); err != nil {
 		return nil, err
 	}
+	if err := s.ensureOrgProject(ctx, p, project); err != nil {
+		return nil, err
+	}
 	var total, done int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE w.status IN('done','closed')) FROM sprint_items i JOIN work_items w ON w.id=i.work_item_id WHERE i.sprint_id=$1::uuid`, id).Scan(&total, &done); err != nil {
 		return nil, err
@@ -216,6 +219,9 @@ func (s *Store) MetricAlerts(ctx context.Context, p authz.Principal, id string) 
 }
 
 func (s *Store) metricDeliveryPrediction(ctx context.Context, p authz.Principal, id string, now time.Time) (map[string]any, error) {
+	if err := s.ensureOrgProject(ctx, p, id); err != nil {
+		return nil, err
+	}
 	tp, err := s.MetricThroughput(ctx, p, id, 30)
 	if err != nil {
 		return nil, err

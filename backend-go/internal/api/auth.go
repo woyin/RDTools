@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -77,6 +78,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := s.store.UserByUsername(r.Context(), request.Username)
 	if errors.Is(err, store.ErrNotFound) {
+		s.recordLoginAudit(r, nil, "auth.login_failed", map[string]any{"username": request.Username, "reason": "unknown_user"})
 		writeDetail(w, http.StatusUnauthorized, "用户名或密码错误", nil)
 		return
 	}
@@ -85,14 +87,17 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user.UserKind == "agent" || user.HashedPassword == nil {
+		s.recordLoginAudit(r, &user.ID, "auth.login_failed", map[string]any{"username": request.Username, "reason": "non_local_account"})
 		writeDetail(w, http.StatusUnauthorized, "用户名或密码错误", nil)
 		return
 	}
 	if !security.VerifyPassword(request.Password, *user.HashedPassword) {
+		s.recordLoginAudit(r, &user.ID, "auth.login_failed", map[string]any{"username": request.Username, "reason": "invalid_credentials"})
 		writeDetail(w, http.StatusUnauthorized, "用户名或密码错误", nil)
 		return
 	}
 	if !user.IsActive {
+		s.recordLoginAudit(r, &user.ID, "auth.login_failed", map[string]any{"username": request.Username, "reason": "inactive"})
 		writeDetail(w, http.StatusForbidden, "用户已被禁用", nil)
 		return
 	}
@@ -102,6 +107,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			writeDetail(w, 500, "无法创建访问令牌", nil)
 			return
 		}
+		s.recordLoginAudit(r, &user.ID, "auth.mfa_challenge", map[string]any{"username": request.Username})
 		writeJSON(w, http.StatusOK, loginResponse{MFARequired: true, TokenType: "bearer", PendingToken: &pending})
 		return
 	}
@@ -110,6 +116,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeDetail(w, http.StatusInternalServerError, "无法创建访问令牌", nil)
 		return
 	}
+	s.recordLoginAudit(r, &user.ID, "auth.login", map[string]any{"username": request.Username})
 	writeJSON(w, http.StatusOK, loginResponse{
 		AccessToken:        &token,
 		TokenType:          "bearer",
@@ -160,6 +167,44 @@ func passwordChangeAllowed(path string) bool {
 	default:
 		return false
 	}
+}
+
+// stringPointer returns a pointer to value so nullable audit columns can be set.
+func stringPointer(value string) *string { return &value }
+
+// auditClientIP extracts the peer address from a request for the audit row.
+func auditClientIP(r *http.Request) string {
+	host := r.RemoteAddr
+	if split, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		host = split
+	}
+	// audit_logs.ip_address is VARCHAR(45): the longest IPv6 form fits exactly.
+	if len(host) > 45 {
+		host = host[:45]
+	}
+	return host
+}
+
+// auditUserAgent truncates the User-Agent header to the audit column width.
+func auditUserAgent(r *http.Request) *string {
+	agent := strings.TrimSpace(r.Header.Get("User-Agent"))
+	if agent == "" {
+		return nil
+	}
+	if len(agent) > 500 {
+		agent = agent[:500]
+	}
+	return &agent
+}
+
+// recordLoginAudit writes a login audit row. Audit failures never block a
+// login: the row is best-effort so an audit table problem cannot lock users out.
+func (s *Server) recordLoginAudit(r *http.Request, userID *string, action string, changes map[string]any) {
+	entry := store.AuditEntry{
+		UserID: userID, Action: action, EntityType: "user", EntityID: userID, Changes: changes,
+		IPAddress: stringPointer(auditClientIP(r)), UserAgent: auditUserAgent(r),
+	}
+	_ = s.store.RecordAudit(r.Context(), entry)
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {

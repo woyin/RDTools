@@ -124,5 +124,210 @@ describe('Workspace actionable queues (A25)', () => {
 
     expect(await screen.findByTestId('workspace-item-wi-1')).toBeInTheDocument();
     expect(screen.queryByTestId('workspace-queues')).not.toBeInTheDocument();
+    const retry = await screen.findByRole('button', { name: '重新加载队列' });
+    mockedWorkspace.summary.mockResolvedValueOnce(response({ as_of: '', categories: {} }) as never);
+    await userEvent.click(retry);
+    expect(await screen.findByTestId('workspace-queues')).toBeVisible();
+    expect(mocked.list).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** E18ui: unified workbench delivery sections, deep links and legacy fallback. */
+
+describe('Workspace delivery focus (E18ui)', () => {
+  const FULL_CATEGORIES = {
+    to_triage: { total: 1, items: [{ id: 'wi-1', title: '真实事项一' }] },
+    to_validate: { total: 0, items: [] },
+    owned: { total: 1, items: [{ id: 'wi-2', title: '真实事项二' }] },
+    to_adopt: { total: 0, items: [] },
+    to_approve: { total: 2, items: [{ id: 'ap-1', title: '待审批发布' }] },
+    failed_runs: { total: 0, items: [] },
+  };
+
+  it('shows risks, coding runs and evidence with exact deep links and no prompt leak', async () => {
+    mockedWorkspace.summary.mockResolvedValue(response({
+      as_of: '2026-09-12T00:00:00',
+      categories: FULL_CATEGORIES,
+      delivery: {
+        risks: {
+          total: 2,
+          items: [
+            { id: 'risk-1', project_id: 'p-1', title: '流程阻塞风险', status: 'open', severity: 'high', work_item_id: 'wi-1', work_item_key: 'PROJ-1', risk_type: 'flow_intervention_waiting' },
+            { id: 'risk-2', project_id: 'p-1', title: '未关联风险', status: 'open', severity: 'medium', risk_type: 'flow_intervention_stalled' },
+            { id: 'risk-other', project_id: 'p-1', title: '非流程风险', status: 'open', risk_type: 'security_scan' },
+          ],
+        },
+        runs: {
+          total: 2,
+          items: [
+            { id: 'run-1', project_id: 'p-1', title: '编码运行甲', status: 'failed', work_item_id: 'wi-1', work_item_key: 'PROJ-1', prompt: 'TOP_SECRET_PROMPT' },
+            { id: 'run-2', project_id: 'p-1', title: '编码运行乙', status: 'running', work_item_id: 'wi-2' },
+          ],
+        },
+        evidence: {
+          total: 2,
+          items: [
+            { id: 'ev-1', project_id: 'p-1', title: '交付证据甲', status: 'needs_validation', work_item_id: 'wi-2', work_item_key: 'PROJ-2', evidence_count: 3 },
+            { id: 'ev-2', project_id: 'p-1', title: '交付证据乙', status: 'needs_validation', evidence_count: 0 },
+          ],
+        },
+      },
+    }) as never);
+    mocked.list.mockResolvedValue(response(REAL_ITEMS));
+    renderPage();
+
+    expect(await screen.findByTestId('workspace-delivery')).toBeInTheDocument();
+    expect(screen.getByTestId('delivery-total-risks')).toHaveTextContent('2');
+    expect(screen.getByTestId('delivery-total-runs')).toHaveTextContent('2');
+    expect(screen.getByTestId('delivery-total-evidence')).toHaveTextContent('2');
+
+    // Risks deep-link to the project interventions tab.
+    expect(screen.getByTestId('delivery-item-risks-risk-1').getAttribute('href'))
+      .toBe('/ai-governance?project_id=p-1&tab=interventions');
+    expect(screen.getByTestId('delivery-item-risks-risk-2').getAttribute('href'))
+      .toBe('/ai-governance?project_id=p-1&tab=interventions');
+    expect(screen.queryByTestId('delivery-item-risks-risk-other')).not.toBeInTheDocument();
+
+    // Runs/evidence prefer the canonical work item key, then focus fallback.
+    expect(screen.getByTestId('delivery-item-runs-run-1').getAttribute('href'))
+      .toBe('/browse/PROJ-1?section=coding');
+    expect(screen.getByTestId('delivery-item-runs-run-2').getAttribute('href'))
+      .toBe('/work-items?focus=wi-2');
+    expect(screen.getByTestId('delivery-item-evidence-ev-1').getAttribute('href'))
+      .toBe('/browse/PROJ-2?section=coding');
+    expect(screen.getByText('交付证据乙')).toBeInTheDocument();
+    expect(screen.queryByTestId('delivery-item-evidence-ev-2')).not.toBeInTheDocument();
+    expect(screen.getByTestId('delivery-evidence-count-ev-1')).toHaveTextContent('3');
+
+    // Prompts are never rendered.
+    expect(screen.queryByText('TOP_SECRET_PROMPT')).not.toBeInTheDocument();
+    // All six original queues remain available.
+    for (const key of Object.keys(FULL_CATEGORIES)) {
+      expect(screen.getByTestId(`queue-total-${key}`)).toBeInTheDocument();
+    }
+  });
+
+  it('renders empty delivery groups with explicit empty text', async () => {
+    mockedWorkspace.summary.mockResolvedValue(response({
+      as_of: '',
+      categories: FULL_CATEGORIES,
+      delivery: {
+        risks: { total: 0, items: [] },
+        runs: { total: 0, items: [] },
+        evidence: { total: 0, items: [] },
+      },
+    }) as never);
+    mocked.list.mockResolvedValue(response(REAL_ITEMS));
+    renderPage();
+
+    expect(await screen.findByTestId('workspace-delivery')).toBeInTheDocument();
+    expect(screen.getByTestId('delivery-empty-risks')).toBeInTheDocument();
+    expect(screen.getByTestId('delivery-empty-runs')).toBeInTheDocument();
+    expect(screen.getByTestId('delivery-empty-evidence')).toBeInTheDocument();
+  });
+
+  it('remains compatible with legacy summaries without delivery', async () => {
+    mockedWorkspace.summary.mockResolvedValue(response({
+      as_of: '2026-09-12T00:00:00',
+      categories: FULL_CATEGORIES,
+    }) as never);
+    mocked.list.mockResolvedValue(response(REAL_ITEMS));
+    renderPage();
+
+    expect(await screen.findByTestId('workspace-queues')).toBeInTheDocument();
+    expect(screen.getByTestId('queue-total-to_approve')).toHaveTextContent('2');
+    expect(screen.queryByTestId('workspace-delivery')).not.toBeInTheDocument();
+    expect(screen.getByTestId('workspace-item-wi-1')).toBeInTheDocument();
+  });
+
+  it('only links flow-intervention risks with a project and falls back to unlinked rows', async () => {
+    mockedWorkspace.summary.mockResolvedValue(response({
+      as_of: '',
+      categories: FULL_CATEGORIES,
+      delivery: {
+        risks: {
+          total: 2,
+          items: [
+            { id: 'risk-flow', project_id: 'p-1', title: '流程风险', status: 'open', risk_type: 'flow_intervention' },
+            { id: 'risk-untyped', project_id: 'p-1', title: '无类型风险', status: 'open' },
+            { id: 'risk-no-project', project_id: '', title: '无项目风险', status: 'open', risk_type: 'flow_intervention' },
+          ],
+        },
+        runs: { total: 1, items: [{ id: 'run-no-target', project_id: 'p-1', title: '无目标运行', status: 'failed' }] },
+        evidence: { total: 1, items: [{ id: 'ev-no-target', project_id: 'p-1', title: '无目标证据', status: 'needs_validation' }] },
+      },
+    }) as never);
+    mocked.list.mockResolvedValue(response(REAL_ITEMS));
+    renderPage();
+
+    expect(await screen.findByTestId('workspace-delivery')).toBeInTheDocument();
+    expect(screen.getByTestId('delivery-item-risks-risk-flow').getAttribute('href'))
+      .toBe('/ai-governance?project_id=p-1&tab=interventions');
+    // Missing/unknown risk_type is not treated as a flow intervention.
+    expect(screen.queryByTestId('delivery-item-risks-risk-untyped')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('delivery-row-risks-risk-untyped')).not.toBeInTheDocument();
+    // No project_id or work item target means no broken link.
+    expect(screen.queryByTestId('delivery-item-risks-risk-no-project')).not.toBeInTheDocument();
+    expect(screen.getByTestId('delivery-row-risks-risk-no-project')).toBeInTheDocument();
+    expect(screen.queryByTestId('delivery-item-runs-run-no-target')).not.toBeInTheDocument();
+    expect(screen.getByTestId('delivery-row-runs-run-no-target')).toBeInTheDocument();
+    expect(screen.queryByTestId('delivery-item-evidence-ev-no-target')).not.toBeInTheDocument();
+    expect(screen.getByTestId('delivery-row-evidence-ev-no-target')).toBeInTheDocument();
+  });
+});
+
+/** Late responses from superseded requests must never overwrite newer data. */
+describe('Workspace late response protection', () => {
+  it('ignores an older list response that resolves after a newer refresh', async () => {
+    let resolveFirst!: (value: AxiosResponse<unknown>) => void;
+    const first = new Promise<AxiosResponse<unknown>>((resolve) => { resolveFirst = resolve; });
+    mocked.list.mockReturnValueOnce(first as never);
+    mocked.list.mockResolvedValueOnce(response(REAL_ITEMS));
+    renderPage();
+
+    await userEvent.click(screen.getAllByTestId('workspace-retry')[0]);
+    expect(await screen.findByTestId('workspace-item-wi-1')).toBeInTheDocument();
+
+    resolveFirst(response([{ id: 'stale-1', title: '迟到旧数据', type: 'bug', status: 'needs_triage', priority: 'low' }]));
+    await waitFor(() => expect(screen.getByTestId('workspace-item-wi-1')).toBeInTheDocument());
+    expect(screen.queryByTestId('workspace-item-stale-1')).not.toBeInTheDocument();
+  });
+
+  it('ignores an older list failure after a newer success', async () => {
+    let rejectFirst!: (reason: Error) => void;
+    const first = new Promise<AxiosResponse<unknown>>((_, reject) => { rejectFirst = reject; });
+    mocked.list.mockReturnValueOnce(first as never);
+    mocked.list.mockResolvedValueOnce(response(REAL_ITEMS));
+    renderPage();
+
+    await userEvent.click(screen.getAllByTestId('workspace-retry')[0]);
+    expect(await screen.findByTestId('workspace-item-wi-1')).toBeInTheDocument();
+
+    rejectFirst(new Error('late failure'));
+    await waitFor(() => expect(screen.getByTestId('workspace-item-wi-1')).toBeInTheDocument());
+    expect(screen.queryByTestId('workspace-stale')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('workspace-error')).not.toBeInTheDocument();
+  });
+
+  it('ignores an older summary response that resolves after a newer retry', async () => {
+    let resolveFirst!: (value: AxiosResponse<unknown>) => void;
+    const first = new Promise<AxiosResponse<unknown>>((resolve) => { resolveFirst = resolve; });
+    mockedWorkspace.summary.mockReturnValueOnce(first as never);
+    mockedWorkspace.summary.mockResolvedValueOnce(response({
+      as_of: '',
+      categories: { to_triage: { total: 7, items: [{ id: 'wi-9', title: '新队列' }] } },
+    }) as never);
+    mocked.list.mockResolvedValue(response(REAL_ITEMS));
+    renderPage();
+
+    await userEvent.click(screen.getAllByTestId('workspace-retry')[0]);
+    expect(await screen.findByTestId('queue-total-to_triage')).toHaveTextContent('7');
+
+    resolveFirst(response({
+      as_of: '',
+      categories: { to_triage: { total: 99, items: [{ id: 'old-1', title: '旧队列' }] } },
+    }));
+    await waitFor(() => expect(screen.getByTestId('queue-total-to_triage')).toHaveTextContent('7'));
+    expect(screen.queryByTestId('queue-item-to_triage-old-1')).not.toBeInTheDocument();
   });
 });

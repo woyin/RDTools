@@ -1466,11 +1466,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * OIDC 回调（GET）
+         * @description 校验 state（query / rdtools_oidc_state cookie / 表单）+ nonce + PKCE + id_token 验签（JWKS，仅 RS256/384/512 与 ES256/384/512，拒绝 none/HS*）；state 一次性消费，过期/重放/未知 401；id_token 校验失败 502；用户停用 403；无邮箱 400。浏览器导航（Sec-Fetch-Mode: navigate、Sec-Fetch-Dest: document 或 Accept: text/html）成功时不在响应体返回令牌，而是 303 重定向到固定同源 /login#oidc_handoff=<一次性交接码>（片段不进访问日志与 Referer，目标为常量，无开放重定向）；程序客户端仍收到 JSON 令牌。
+         */
+        get: operations["oidc_callback_get_api_v1_auth_oauth_oidc_callback_get"];
         put?: never;
         /**
-         * Oidc Callback
-         * @description Handle generic OIDC callback.
+         * OIDC 回调（POST）
+         * @description 同 GET；IdP 以表单回传时从 code/state 查询参数或表单读取 state。
          */
         post: operations["oidc_callback_api_v1_auth_oauth_oidc_callback_post"];
         delete?: never;
@@ -3020,8 +3024,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Anomalies
-         * @description Detect anomalies in development metrics (AI-enhanced).
+         * 列出项目异常
+         * @description 改为读取 metric_anomalies，GET 不再同步调用外部模型；需要 analytics view 权限并受组织隔离。响应由对象改为数组。
          */
         get: operations["get_anomalies_api_v1_metrics_projects__project_id__anomalies_get"];
         put?: never;
@@ -4006,7 +4010,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create Process From Template */
+        /**
+         * 从模板创建流程
+         * @description template_id（企业流程模板 UUID）与 methodology 二选一，同时给出 422；阶段响应新增 gate_role；模板来源流程写入 policy={"process_template_id":"<id>"} 作为删除引用判据。
+         */
         post: operations["create_process_from_template_api_v1_processes_from_template_post"];
         delete?: never;
         options?: never;
@@ -4127,10 +4134,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Projects */
+        /**
+         * 列出项目
+         * @description 严格组织隔离：调用者所属组织 isolation_mode=strict 时仅返回本组织项目。
+         */
         get: operations["list_projects_api_v1_projects__get"];
         put?: never;
-        /** Create Project */
+        /**
+         * 创建项目
+         * @description 请求体新增可选 template_id；提供时单事务落地模板（状态/看板列/流程阶段含 gate_role/project_dod_policies/role_permissions），任何步骤失败整事务回滚。模板未知/停用或 role_config 越权 422（field template_id）。
+         */
         post: operations["create_project_api_v1_projects__post"];
         delete?: never;
         options?: never;
@@ -7147,7 +7160,7 @@ export interface paths {
         };
         /**
          * Get Workspace Summary
-         * @description 按权限聚合当前调用者待处理的六类工作队列。
+         * @description 按权限聚合六类工作队列以及风险、个人编码运行和交付证据。
          */
         get: operations["get_workspace_summary_api_v1_workspace_summary_get"];
         put?: never;
@@ -7206,8 +7219,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Readiness Check
-         * @description Readiness probe that verifies database connectivity.
+         * 就绪探针
+         * @description 探测 database、redis、queue 依赖；任一不健康返回 503 且 status=degraded。
          */
         get: operations["readiness_check_health_readiness_get"];
         put?: never;
@@ -7261,10 +7274,2274 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-governance/projects/{project_id}/team-baseline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 团队试点前后分层对照 */
+        get: operations["teamBaseline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/interventions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 项目风险干预记录 */
+        get: operations["listInterventions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/interventions/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取周期扫描配置 */
+        get: operations["getInterventionConfig"];
+        /** 设置周期扫描 */
+        put: operations["setInterventionConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/interventions/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 项目风险扫描 */
+        post: operations["scanInterventions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/interventions/{risk_id}/retrospective": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 创建复盘事项 */
+        post: operations["createRetrospective"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/knowledge/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 预览项目知识草稿 */
+        post: operations["previewKnowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/knowledge/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 审核并发布项目知识 */
+        post: operations["publishKnowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/management-assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 项目管理只读问答 */
+        post: operations["managementAssistant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/work-items/{work_item_id}/coding-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 生成待审阅的编码任务草稿 */
+        get: operations["get_coding_plan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/work-items/{work_item_id}/coding-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 按用户提交的差异发起建议性代码评审 */
+        post: operations["post_coding_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/work-items/{work_item_id}/coding-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 事项编码上下文 */
+        get: operations["get_coding_context"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/work-items/{work_item_id}/coding-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 事项交付证据
+         * @description 响应键不变；审批发布成功后 pull_requests/commits/branches 出现真实 git_work_item_links 回链（幂等 upsert）。
+         */
+        get: operations["get_coding_evidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/coding-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 项目 AI 辅助分组对比 */
+        get: operations["get_coding_impact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/flow-diagnosis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 项目流程诊断 */
+        get: operations["get_flow_diagnosis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/portfolio-risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可见项目与团队风险概览 */
+        get: operations["get_portfolio_risks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/dod-clauses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-governance/dod-clauses */
+        get: operations["get_api_v1_ai_governance_dod_clauses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-governance/projects/{project_id}/policy */
+        get: operations["get_api_v1_ai_governance_projects_project_id_policy"];
+        /** PUT /api/v1/ai-governance/projects/{project_id}/policy */
+        put: operations["put_api_v1_ai_governance_projects_project_id_policy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/spec-gates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-governance/projects/{project_id}/spec-gates */
+        get: operations["get_api_v1_ai_governance_projects_project_id_spec_gates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/work-items/{work_item_id}/spec-gate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-governance/work-items/{work_item_id}/spec-gate */
+        get: operations["get_api_v1_ai_governance_work_items_work_item_id_spec_gate"];
+        /** PUT /api/v1/ai-governance/work-items/{work_item_id}/spec-gate */
+        put: operations["put_api_v1_ai_governance_work_items_work_item_id_spec_gate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/work-items/{work_item_id}/dod-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-governance/work-items/{work_item_id}/dod-checks */
+        get: operations["get_api_v1_ai_governance_work_items_work_item_id_dod_checks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/work-items/{work_item_id}/dod-checks/{clause_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** PUT /api/v1/ai-governance/work-items/{work_item_id}/dod-checks/{clause_key} */
+        put: operations["put_api_v1_ai_governance_work_items_work_item_id_dod_checks_clause_key"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/work-items/{work_item_id}/evaluate-gate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** POST /api/v1/ai-governance/work-items/{work_item_id}/evaluate-gate */
+        post: operations["post_api_v1_ai_governance_work_items_work_item_id_evaluate_gate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/gate-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-governance/projects/{project_id}/gate-events */
+        get: operations["get_api_v1_ai_governance_projects_project_id_gate_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/shared-contexts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-governance/shared-contexts */
+        get: operations["get_api_v1_ai_governance_shared_contexts"];
+        put?: never;
+        /** POST /api/v1/ai-governance/shared-contexts */
+        post: operations["post_api_v1_ai_governance_shared_contexts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/shared-contexts/{context_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** PUT /api/v1/ai-governance/shared-contexts/{context_id} */
+        put: operations["put_api_v1_ai_governance_shared_contexts_context_id"];
+        post?: never;
+        /** DELETE /api/v1/ai-governance/shared-contexts/{context_id} */
+        delete: operations["delete_api_v1_ai_governance_shared_contexts_context_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/pr-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-governance/projects/{project_id}/pr-metrics */
+        get: operations["get_api_v1_ai_governance_projects_project_id_pr_metrics"];
+        put?: never;
+        /** POST /api/v1/ai-governance/projects/{project_id}/pr-metrics */
+        post: operations["post_api_v1_ai_governance_projects_project_id_pr_metrics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-governance/projects/{project_id}/metrics */
+        get: operations["get_api_v1_ai_governance_projects_project_id_metrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/sync-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** POST /api/v1/ai-governance/projects/{project_id}/sync-alerts */
+        post: operations["post_api_v1_ai_governance_projects_project_id_sync_alerts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/pilot-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * GET /api/v1/ai-governance/projects/{project_id}/pilot-report
+         * @description E26 AI 试点报告；响应新增 finops 段（与 GET ai-finops 同口径）。
+         */
+        get: operations["get_api_v1_ai_governance_projects_project_id_pilot_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/projects/{project_id}/capacity-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-governance/projects/{project_id}/capacity-summary */
+        get: operations["get_api_v1_ai_governance_projects_project_id_capacity_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/capacities/{capacity_id}/review-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** PATCH /api/v1/ai-governance/capacities/{capacity_id}/review-hours */
+        patch: operations["patch_api_v1_ai_governance_capacities_capacity_id_review_hours"];
+        trace?: never;
+    };
+    "/api/v1/ai-governance/kanban/boards/{board_id}/sle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-governance/kanban/boards/{board_id}/sle */
+        get: operations["get_api_v1_ai_governance_kanban_boards_board_id_sle"];
+        /** PUT /api/v1/ai-governance/kanban/boards/{board_id}/sle */
+        put: operations["put_api_v1_ai_governance_kanban_boards_board_id_sle"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-governance/kanban/columns/{column_id}/wip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** PATCH /api/v1/ai-governance/kanban/columns/{column_id}/wip */
+        patch: operations["patch_api_v1_ai_governance_kanban_columns_column_id_wip"];
+        trace?: never;
+    };
+    "/api/v1/ai-governance/portfolios/{portfolio_id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-governance/portfolios/{portfolio_id}/policy */
+        get: operations["get_api_v1_ai_governance_portfolios_portfolio_id_policy"];
+        /** PUT /api/v1/ai-governance/portfolios/{portfolio_id}/policy */
+        put: operations["put_api_v1_ai_governance_portfolios_portfolio_id_policy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/im-callbacks/{platform}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** POST /api/v1/im-callbacks/{platform} */
+        post: operations["post_api_v1_im_callbacks_platform"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/im-callbacks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/im-callbacks */
+        get: operations["get_api_v1_im_callbacks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations-v2/projects/{project_id}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/automations-v2/projects/{project_id}/rules */
+        get: operations["get_api_v1_automations_v2_projects_project_id_rules"];
+        put?: never;
+        /** POST /api/v1/automations-v2/projects/{project_id}/rules */
+        post: operations["post_api_v1_automations_v2_projects_project_id_rules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations-v2/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** DELETE /api/v1/automations-v2/rules/{rule_id} */
+        delete: operations["delete_api_v1_automations_v2_rules_rule_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations-v2/rules/{rule_id}/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** POST /api/v1/automations-v2/rules/{rule_id}/dry-run */
+        post: operations["post_api_v1_automations_v2_rules_rule_id_dry_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations-v2/projects/{project_id}/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/automations-v2/projects/{project_id}/executions */
+        get: operations["get_api_v1_automations_v2_projects_project_id_executions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-platform/model-routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /api/v1/ai-platform/model-routes */
+        get: operations["get_api_v1_ai_platform_model_routes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-platform/projects/{project_id}/embeddings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** POST /api/v1/ai-platform/projects/{project_id}/embeddings */
+        post: operations["post_api_v1_ai_platform_projects_project_id_embeddings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-platform/projects/{project_id}/hybrid-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** POST /api/v1/ai-platform/projects/{project_id}/hybrid-search */
+        post: operations["post_api_v1_ai_platform_projects_project_id_hybrid_search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/enterprise/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出组织
+         * @description 平台管理员（requireAdmin）；非管理员 403。
+         */
+        get: operations["get_api_v1_enterprise_organizations"];
+        put?: never;
+        /**
+         * 创建组织
+         * @description 平台管理员；缺 slug/name 或非法 isolation_mode 422；重复 slug 409；写审计 organization.create。
+         */
+        post: operations["post_api_v1_enterprise_organizations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/enterprise/organizations/{org_id}/portfolios/{portfolio_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 组织绑定组合
+         * @description 平台管理员；非 UUID 422；不存在 404；写审计 organization.bind_portfolio。
+         */
+        post: operations["post_api_v1_enterprise_organizations_org_id_portfolios_portfolio_id"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scim/v2/Users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出 SCIM 用户
+         * @description 独立 SCIM 服务令牌认证（Authorization: Bearer <RDTOOLS_SCIM__TOKEN> 或轮换旧令牌 TOKEN_PREVIOUS，常量时间比较）；不接受管理员 JWT。SCIM 未启用时整组返回 404；令牌缺失/错误（含管理员 JWT）返回 401 + WWW-Authenticate: Bearer。 filter 仅支持 userName eq X / externalId eq X；startIndex>=1（默认 1）；count 1..200（默认 100）。
+         */
+        get: operations["get_api_v1_scim_v2_Users"];
+        put?: never;
+        /**
+         * SCIM 建号 / 幂等 upsert
+         * @description 独立 SCIM 服务令牌认证（Authorization: Bearer <RDTOOLS_SCIM__TOKEN> 或轮换旧令牌 TOKEN_PREVIOUS，常量时间比较）；不接受管理员 JWT。SCIM 未启用时整组返回 404；令牌缺失/错误（含管理员 JWT）返回 401 + WWW-Authenticate: Bearer。 重复 userName 幂等 upsert（同一 id）；users + scim_sync_logs + audit_logs 同事务，失败回滚并写 status=failed 同步日志；email/externalId 冲突 409；缺 userName/email 422。
+         */
+        post: operations["post_api_v1_scim_v2_Users"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/enterprise/projects/{project_id}/ai-finops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * GET /api/v1/enterprise/projects/{project_id}/ai-finops
+         * @description E25 成本/人工/返工/收益报告。守卫为 ai_finops 显式 view 授权（平台管理员恒通过；owner 捷径不生效；无授权 403）。缺失值一律 null，不冒充 0；口径见 AIFinOpsReport 说明。
+         */
+        get: operations["get_api_v1_enterprise_projects_project_id_ai_finops"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/preview-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 预览项目模板
+         * @description 只读预览模板将落地的状态/看板列/流程阶段/门禁策略/角色权限，不写库。未知或停用模板返回 422（field template_id）。
+         */
+        post: operations["preview_project_template_api_v1_projects_preview_template_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出企业流程模板
+         * @description 系统模板优先；active_only 默认 true（布尔解析接受 1/0/on/off/true/false/yes/no）。
+         */
+        get: operations["list_process_templates_api_v1_process_templates_get"];
+        put?: never;
+        /**
+         * 创建企业流程模板
+         * @description 仅平台管理员（requireAdmin）；methodology 枚举非法、stages/gate_config 校验失败 422；同范围同名 409。
+         */
+        post: operations["create_process_template_api_v1_process_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取企业流程模板 */
+        get: operations["get_process_template_api_v1_process_templates_template_id_get"];
+        /**
+         * 更新企业流程模板
+         * @description 仅平台管理员；系统模板 409；成功时 version 自增。
+         */
+        put: operations["update_process_template_api_v1_process_templates_template_id_put"];
+        post?: never;
+        /**
+         * 删除企业流程模板
+         * @description 仅平台管理员；系统模板 409；被项目流程引用（development_processes.policy 含 process_template_id）409，请改用 is_active=false 软停用。
+         */
+        delete: operations["delete_process_template_api_v1_process_templates_template_id_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/norms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 获取团队规范
+         * @description 无行时返回 id=null、norms={}、version=0、inherited_from=project_dod；有行时 inherited_from=null。团队不存在 404。
+         */
+        get: operations["get_team_norms_api_v1_teams_team_id_norms_get"];
+        /**
+         * 写入团队规范
+         * @description 平台管理员或 team_members.role ∈ {owner,admin}，否则 403；version 不匹配 409；同事务写 activity_logs（team.norms_updated）。
+         */
+        put: operations["put_team_norms_api_v1_teams_team_id_norms_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/enterprise/projects/{project_id}/ai-finops/rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 设置项目收益小时费率
+         * @description 需要 ai_finops 显式 edit 授权（平台管理员恒通过，owner 捷径不生效）；benefit_hourly_rate_usd 为 null 表示未知费率，负数或缺少字段 422。
+         */
+        put: operations["put_api_v1_enterprise_projects_project_id_ai_finops_rate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/ai-effort-inputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出项目人工投入
+         * @description 需要 ai_finops view 显式授权。
+         */
+        get: operations["list_ai_effort_inputs_api_v1_projects_project_id_ai_effort_inputs_get"];
+        put?: never;
+        /**
+         * 记录项目人工投入
+         * @description 需要 ai_finops create 显式授权；hours ∈ (0,1000]，occurred_on 必须 YYYY-MM-DD；work_item/sprint 必须属于该项目，user 必须存在。
+         */
+        post: operations["create_ai_effort_input_api_v1_projects_project_id_ai_effort_inputs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-effort-inputs/{input_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 更新人工投入记录
+         * @description 按记录所属项目校验 ai_finops edit 显式授权；不存在 404。
+         */
+        put: operations["update_ai_effort_input_api_v1_ai_effort_inputs_input_id_put"];
+        post?: never;
+        /**
+         * 删除人工投入记录
+         * @description 按记录所属项目校验 ai_finops delete 显式授权；不存在 404。
+         */
+        delete: operations["delete_ai_effort_input_api_v1_ai_effort_inputs_input_id_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scim/v2/ServiceProviderConfig": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * SCIM ServiceProviderConfig
+         * @description 独立 SCIM 服务令牌认证（Authorization: Bearer <RDTOOLS_SCIM__TOKEN> 或轮换旧令牌 TOKEN_PREVIOUS，常量时间比较）；不接受管理员 JWT。SCIM 未启用时整组返回 404；令牌缺失/错误（含管理员 JWT）返回 401 + WWW-Authenticate: Bearer。
+         */
+        get: operations["scim_service_provider_config_api_v1_scim_v2_ServiceProviderConfig_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scim/v2/Users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 获取 SCIM 用户
+         * @description 独立 SCIM 服务令牌认证（Authorization: Bearer <RDTOOLS_SCIM__TOKEN> 或轮换旧令牌 TOKEN_PREVIOUS，常量时间比较）；不接受管理员 JWT。SCIM 未启用时整组返回 404；令牌缺失/错误（含管理员 JWT）返回 401 + WWW-Authenticate: Bearer。 配置了 RDTOOLS_SCIM__ORGANIZATION_ID 时跨组织用户返回 404。
+         */
+        get: operations["scim_get_user_api_v1_scim_v2_Users_user_id_get"];
+        put?: never;
+        post?: never;
+        /**
+         * 停用 SCIM 用户
+         * @description 独立 SCIM 服务令牌认证（Authorization: Bearer <RDTOOLS_SCIM__TOKEN> 或轮换旧令牌 TOKEN_PREVIOUS，常量时间比较）；不接受管理员 JWT。SCIM 未启用时整组返回 404；令牌缺失/错误（含管理员 JWT）返回 401 + WWW-Authenticate: Bearer。 返回 204；不存在或已停用 404。
+         */
+        delete: operations["scim_delete_user_api_v1_scim_v2_Users_user_id_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * SCIM PatchOp 启停用户
+         * @description 独立 SCIM 服务令牌认证（Authorization: Bearer <RDTOOLS_SCIM__TOKEN> 或轮换旧令牌 TOKEN_PREVIOUS，常量时间比较）；不接受管理员 JWT。SCIM 未启用时整组返回 404；令牌缺失/错误（含管理员 JWT）返回 401 + WWW-Authenticate: Bearer。 仅支持 op=replace/add、path=active（或空 path 且 value 含 active）；active=false 会停用账号、auth_epoch+1（旧 JWT 立即 401）、删除 project_members 并写审计 scim.user.disable。
+         */
+        patch: operations["scim_patch_user_api_v1_scim_v2_Users_user_id_patch"];
+        trace?: never;
+    };
+    "/api/v1/scim/v2/Groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出 SCIM Groups
+         * @description 独立 SCIM 服务令牌认证（Authorization: Bearer <RDTOOLS_SCIM__TOKEN> 或轮换旧令牌 TOKEN_PREVIOUS，常量时间比较）；不接受管理员 JWT。SCIM 未启用时整组返回 404；令牌缺失/错误（含管理员 JWT）返回 401 + WWW-Authenticate: Bearer。 团队按 teams.key 显式映射为 SCIM Group（externalId=团队 key、id=团队 UUID、displayName=团队名），成员来自 team_members；仅返回可证明组织归属的团队：限定组织令牌只见归属恰为该组织的团队，未限定令牌只见归属 ≤1 且不含 strict 组织的团队；跨组织、无主或多组织歧义的团队一律 404。支持 displayName eq / externalId eq 过滤与分页（每页最多 200）。
+         */
+        get: operations["scim_list_groups_api_v1_scim_v2_Groups_get"];
+        put?: never;
+        /**
+         * 创建 SCIM Group（SCIM 预置团队 + 显式组织映射）
+         * @description 独立 SCIM 服务令牌认证。仅限组织限定令牌（RDTOOLS_SCIM__ORGANIZATION_ID）创建，未限定令牌 403。externalId 与 displayName 均必填（空值 400）；members 为用户 UUID 数组/对象/字符串，须为同组织启用用户。同组织同 externalId 重复投递幂等返回既有 SCIM 预置组（200；已映射到人工团队则 409）；新建团队 + scim_group_mappings（provisioned_by=scim）+ team_members（provisioned_by=scim，role=member）并写审计 scim.group.create，返回 201 与 Location 头。
+         */
+        post: operations["scim_create_group_api_v1_scim_v2_Groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scim/v2/Groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 获取 SCIM Group
+         * @description 返回令牌读范围内的团队映射组；跨组织、无主或多组织歧义团队与非法 UUID 返回 404。
+         */
+        get: operations["scim_get_group_api_v1_scim_v2_Groups_group_id_get"];
+        put?: never;
+        post?: never;
+        /**
+         * 删除 SCIM 预置组
+         * @description 仅删除 SCIM 创建且干净的组：人工团队或管理员映射团队（409）、含人工成员或人工改角色的成员（409）、被 project_teams/work_items/team_norms/metrics_daily/workflow_transitions 引用（409）一律拒绝，不级联删除业务数据。成功时删 SCIM 来源成员行、团队（映射级联）并写审计 scim.group.delete，返回 204。
+         */
+        delete: operations["scim_delete_group_api_v1_scim_v2_Groups_group_id_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * SCIM Group PatchOp（重命名 / 成员增删）
+         * @description 仅支持 replace displayName 与 add/remove members；成员必须为同组织（无主团队则同无组织）的启用用户，角色固定 member；拒绝整表 replace members 以保护手工授权。移除仅删除 SCIM 创建且未被人工改动的成员行（人工授权/改角色返回 409）。组织归属不可证明或只读组返回 409。写审计 scim.group.rename / scim.group.member.add / scim.group.member.remove。
+         */
+        patch: operations["scim_patch_group_api_v1_scim_v2_Groups_group_id_patch"];
+        trace?: never;
+    };
+    "/api/v1/enterprise/organizations/{org_id}/isolation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 切换组织隔离模式
+         * @description 平台管理员（requireAdmin）；strict 才启用行级组织过滤，默认 portfolio_logical 不过滤；写审计 organization.isolation_update（from/to）。
+         */
+        put: operations["put_api_v1_enterprise_organizations_org_id_isolation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/enterprise/scim/group-mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出 SCIM 显式组映射（管理员）
+         * @description 平台管理员（requireAdmin，JWT）；可带 organization_id 过滤。显式映射是 SCIM Groups 归属的权威来源，优先于组合推导。
+         */
+        get: operations["list_scim_group_mappings_api_v1_enterprise_scim_group_mappings_get"];
+        put?: never;
+        /**
+         * 创建 SCIM 显式组映射（管理员）
+         * @description 平台管理员（requireAdmin）；把既有团队显式绑定到组织作为 SCIM Group：organization_id、team_id、external_id 必填（400），display_name 缺省取团队名。组织/团队不存在 404；团队已有映射或同组织 external_id 重复 409。provisioned_by 固定 admin，写 human 审计 scim.group.mapping.create。
+         */
+        post: operations["create_scim_group_mapping_api_v1_enterprise_scim_group_mappings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/enterprise/scim/group-mappings/{mapping_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 删除 SCIM 显式组映射（管理员）
+         * @description 平台管理员（requireAdmin）；只删除映射并保留团队，原 SCIM 来源成员行转回 manual（provisioned_by=manual、provisioned_group_id 置空）。映射不存在 404；写 human 审计 scim.group.mapping.delete。
+         */
+        delete: operations["delete_scim_group_mapping_api_v1_enterprise_scim_group_mappings_mapping_id_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oauth/rebind/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * OAuth 身份重绑预览（dry-run）
+         * @description 已登录用户（requireUser，含 auth_epoch 校验）预览把当前账户重绑到受信任 OIDC issuer|sub 的结果：只读，不写确认码也不写审计。仅支持 oidc，issuer 必须等于已配置签发方，否则 422；OIDC 未配置 501。默认只允许预览本人；管理员可在 body 指定 user_id 预览其他账户，非管理员跨账户预览 403。
+         */
+        post: operations["oauth_rebind_preview_api_v1_auth_oauth_rebind_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oauth/rebind/confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 签发 OAuth 身份重绑单次确认码
+         * @description 已登录账户预授权精确的受信任 OIDC issuer|sub，返回一次性、10 分钟有效的确认码明文（仅返回一次，库中只存 SHA-256 哈希；同账号旧确认码作废）。确认码始终绑定当前登录账户，管理员也不能为他人代签（body.user_id 不生效）。随后新身份完成完整 OIDC 授权码登录，并在回调经短时 HttpOnly Cookie rdtools_oidc_rebind（同浏览器自动，读完即清除）或 POST 表单体字段 rebind_code（程序化/跨设备）提交完成重绑；query 中的 rebind_code 被忽略。身份已被他人占用或已绑定当前账户返回 409，OIDC 未配置 501。
+         */
+        post: operations["oauth_rebind_confirmation_api_v1_auth_oauth_rebind_confirmations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/enterprise/organizations/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 组织归属回填（预览 / 应用）
+         * @description 平台管理员（requireAdmin）。默认 dry-run：返回逐项 action、counts 与 digest，不写任何行。apply=true 必须回传与本次映射完全一致的 confirm 摘要；目标组织为 strict 隔离模式时还需 acknowledge_strict=true。每项必须显式给出 kind(user|project)、id、organization_id 与声明当前值的 expected_organization_id（null 表示未归属）；不按邮箱域名/团队/组合推断归属。任一项原值冲突则整批 409 且事务回滚；成功时单事务写 users/projects 与 audit_logs(organization.backfill)，重复 apply 幂等（applied=0、全部 unchanged、不新增审计）。
+         */
+        post: operations["organization_backfill_api_v1_enterprise_organizations_backfill_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oidc/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 兑换 OIDC 浏览器登录交接码
+         * @description 浏览器 OIDC 回调成功后把一次性交接码写入固定同源页面片段 /login#oidc_handoff=<code>；前端挂载时读取片段并立即清除，再 POST 该码换取与回调同款的 JWT 会话。交接码只存 SHA-256 哈希并原子消费（60 秒有效），重放、未知或过期返回 401；用户停用 403；缺少 code 返回 422；OIDC 未配置返回 501。
+         */
+        post: operations["oidc_handoff_exchange_api_v1_auth_oidc_handoff_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oidc/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * OIDC 登录跳转地址
+         * @description 生成一次性 state（sha256 存 oauth_login_states）+ nonce + PKCE(S256)；state 只通过 Set-Cookie: rdtools_oidc_state 下发（HttpOnly, SameSite=Lax, Path=/api/v1/auth, Max-Age=600），不在响应体返回。OIDC 未配置时返回 501。
+         */
+        get: operations["oidc_login_api_v1_auth_oidc_login_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metrics/projects/{project_id}/anomalies/{anomaly_id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 确认异常
+         * @description 需要 analytics edit 权限并受组织隔离；写 acknowledged_by/acknowledged_at；不存在 404。
+         */
+        post: operations["post_api_v1_metrics_projects_project_id_anomalies_anomaly_id_acknowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metrics/projects/{project_id}/anomalies/{anomaly_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 忽略异常
+         * @description 需要 analytics edit 权限并受组织隔离；写 dismissed_by/dismissed_at；不存在 404。
+         */
+        post: operations["post_api_v1_metrics_projects_project_id_anomalies_anomaly_id_dismiss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metrics/projects/{project_id}/anomaly-thresholds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 获取项目异常阈值
+         * @description analytics view 权限；返回默认阈值与项目覆盖合并结果。
+         */
+        get: operations["get_api_v1_metrics_projects_project_id_anomaly_thresholds"];
+        /**
+         * 设置项目异常阈值
+         * @description analytics edit 权限；未知异常 type 422。
+         */
+        put: operations["put_api_v1_metrics_projects_project_id_anomaly_thresholds"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 管理员系统健康
+         * @description 平台管理员（requireAdmin）；返回组件探测、队列健康、最近调度 tick 与近期失败作业。
+         */
+        get: operations["get_api_v1_admin_system_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 跨项目列出 Agent 运行
+         * @description 带 project_id 时需 projects.view 且受严格组织隔离；不带时仅返回调用者本人的运行。列表项已脱敏。
+         */
+        get: operations["get_api_v1_agent_runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-runs/{run_id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Agent 运行完整链路
+         * @description 运行本人或 projects.view + 组织隔离；步骤/参数/事件 payload 已脱敏；artifacts[].url 当前恒为空字符串，pr_url 来自已发布 PR。
+         */
+        get: operations["get_api_v1_agent_runs_run_id_trace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-runs/{run_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 重放 Agent 运行事件
+         * @description durable run 读 run_events（type→kind），coding run 读 coding_agent_run_events；payload 已脱敏；after_seq 过滤。
+         */
+        get: operations["get_api_v1_agent_runs_run_id_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traceability/projects/{project_id}/matrix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 四类节点双向追溯矩阵
+         * @description 登录 + projects.view；强制 project_id 过滤（跨项目 0 泄漏），严格组织下跨组织项目 404；links 为有向边，可按 from/to 双向遍历。
+         */
+        get: operations["get_api_v1_traceability_projects_project_id_matrix"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AIBudgetPolicy */
+        AIBudgetPolicy: {
+            /** @description 模型价格未知时为 true：仅设 monthly_budget_usd 的请求会以 429 ai_budget_requires_known_pricing 拒绝 */
+            usd_budget_requires_known_pricing: boolean;
+            token_budget_available: boolean;
+            hint: string;
+        };
+        /** OrgBackfillItem */
+        OrgBackfillItem: {
+            /** @enum {string} */
+            kind: "user" | "project";
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organization_id: string;
+            /**
+             * Format: uuid
+             * @description 声明该记录当前的组织归属；null 表示应为未归属。与实际不符即 original_value_mismatch 冲突
+             */
+            expected_organization_id?: string | null;
+        };
+        /** OrgBackfillRequest */
+        OrgBackfillRequest: {
+            /**
+             * @description 省略或 false 为 dry-run 预览，不写任何行
+             * @default false
+             */
+            apply: boolean;
+            /** @description apply 时必须回传与本次映射一致的 64 位预览 digest */
+            confirm?: string;
+            /**
+             * @description 目标组织为 strict 隔离模式时必须显式确认
+             * @default false
+             */
+            acknowledge_strict: boolean;
+            items: components["schemas"]["OrgBackfillItem"][];
+        };
+        /** OrgBackfillOutcome */
+        OrgBackfillOutcome: {
+            kind: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: uuid */
+            current_organization_id: string | null;
+            /** @enum {string} */
+            action: "assign" | "reassign" | "unchanged" | "conflict";
+            /** @description original_value_mismatch / record_not_found / organization_not_found */
+            conflict?: string;
+        };
+        /** OrgBackfillResult */
+        OrgBackfillResult: {
+            dry_run: boolean;
+            digest: string;
+            counts: {
+                [key: string]: number;
+            };
+            strict_organizations: string[];
+            items: components["schemas"]["OrgBackfillOutcome"][];
+            applied: number;
+        };
+        /** OAuthRebindRequest */
+        OAuthRebindRequest: {
+            /**
+             * Format: uuid
+             * @description 仅管理员可为其他账户预览；确认码始终绑定当前登录账户
+             */
+            user_id?: string;
+            /**
+             * @default oidc
+             * @enum {string}
+             */
+            provider: "oidc";
+            /** @description 受信任 OIDC 身份 issuer|sub，issuer 必须等于已配置签发方 */
+            subject?: string;
+        };
+        /** OAuthRebindPreview */
+        OAuthRebindPreview: {
+            /** Format: uuid */
+            user_id: string;
+            email: string;
+            provider: string;
+            subject: string;
+            current_external_id: string;
+            new_external_id: string;
+            already_bound: boolean;
+            eligible: boolean;
+            reasons: string[];
+            /** Format: uuid */
+            conflict_user_id?: string;
+            confirmation_ttl_seconds: number;
+        };
+        /** OAuthRebindConfirmation */
+        OAuthRebindConfirmation: {
+            provider: string;
+            subject: string;
+            /** @description 一次性确认码明文，仅返回一次；随后新身份走完整 OIDC 登录，并在回调经短时 HttpOnly Cookie rdtools_oidc_rebind（同浏览器自动）或 POST 表单体字段 rebind_code（程序化/跨设备）提交以完成重绑；不接受 query 参数 */
+            confirmation_code: string;
+            /** Format: date-time */
+            expires_at: string;
+            expires_in_seconds: number;
+            single_use: boolean;
+            completion_endpoint: string;
+        };
+        /** OIDCHandoffRequest */
+        OIDCHandoffRequest: {
+            /** Code */
+            code: string;
+        };
+        /** ProjectTemplatePreviewRequest */
+        ProjectTemplatePreviewRequest: {
+            /** Format: uuid */
+            template_id: string;
+        };
+        /** ProcessTemplateStage */
+        ProcessTemplateStage: {
+            name: string;
+            stage_type: components["schemas"]["ProcessStageType"];
+            description?: string | null;
+            entry_criteria?: string | null;
+            exit_criteria?: string | null;
+            wip_limit?: number | null;
+            sort_order: number;
+            /** @description 门禁角色限制；空/null 表示不限 */
+            gate_role?: ("owner" | "admin" | "member") | null;
+        };
+        /** ProjectTemplatePreview */
+        ProjectTemplatePreview: {
+            /** Format: uuid */
+            template_id: string;
+            template_type: string;
+            /** @description 模板 workflow_config.statuses */
+            workflow_statuses: {
+                [key: string]: unknown;
+            }[];
+            /** @description 模板 board_config.columns */
+            kanban_columns: {
+                [key: string]: unknown;
+            }[];
+            process: {
+                methodology: components["schemas"]["ProcessMethodology"];
+                stages: components["schemas"]["ProcessTemplateStage"][];
+            };
+            /** @description 字段名同 project_dod_policies（enabled_clauses/enforce_on_done/require_spec_gate_on_start/max_pending_reviews_warn/max_pending_reviews_crit/rework_rate_warn_pct/rework_rate_crit_pct） */
+            gate_policy: {
+                [key: string]: unknown;
+            };
+            /** @description role_config.permissions；系统模板恒为空数组，落地时逐项校验调用者权限且禁止写 owner 行 */
+            role_permissions: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** ProjectTemplateApplied */
+        ProjectTemplateApplied: {
+            workflow_statuses: {
+                [key: string]: unknown;
+            }[];
+            kanban_columns: {
+                [key: string]: unknown;
+            }[];
+            process_id: string | null;
+            stages: components["schemas"]["ProcessTemplateStage"][];
+            gate_policy: {
+                [key: string]: unknown;
+            };
+            role_permissions: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** ProcessTemplateResponse */
+        ProcessTemplateResponse: {
+            /** Format: uuid */
+            id: string;
+            portfolio_id?: string | null;
+            name: string;
+            description: string;
+            methodology: components["schemas"]["ProcessMethodology"];
+            stages: components["schemas"]["ProcessTemplateStage"][];
+            gate_config: {
+                [key: string]: unknown;
+            };
+            version: number;
+            is_system: boolean;
+            is_active: boolean;
+            created_by?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** ProcessTemplateCreateRequest */
+        ProcessTemplateCreateRequest: {
+            portfolio_id?: string | null;
+            name: string;
+            description?: string | null;
+            methodology: components["schemas"]["ProcessMethodology"];
+            stages: components["schemas"]["ProcessTemplateStage"][];
+            gate_config?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** ProcessTemplateUpdateRequest */
+        ProcessTemplateUpdateRequest: {
+            portfolio_id?: string | null;
+            name?: string | null;
+            description?: string | null;
+            methodology?: components["schemas"]["ProcessMethodology"] | null;
+            stages?: components["schemas"]["ProcessTemplateStage"][] | null;
+            gate_config?: {
+                [key: string]: unknown;
+            } | null;
+            is_active?: boolean | null;
+        };
+        /** TeamNormResponse */
+        TeamNormResponse: {
+            id: string | null;
+            /** Format: uuid */
+            team_id: string;
+            project_id: string | null;
+            norms: {
+                [key: string]: unknown;
+            };
+            version: number;
+            updated_by: string | null;
+            updated_at: string | null;
+            /** @description 无团队规范行时为 project_dod（id=null, norms={}, version=0）；存在行时为 null */
+            inherited_from: "project_dod" | null;
+        };
+        /** TeamNormUpdateRequest */
+        TeamNormUpdateRequest: {
+            project_id?: string | null;
+            norms: {
+                [key: string]: unknown;
+            };
+            version?: number | null;
+        };
+        /**
+         * AIFinOpsReport
+         * @description E25 成本/人工/返工/收益报告。缺失值一律 null，禁止静默 0。labor_cost_usd = labor_hours * benefit_hourly_rate_usd（费率未设→null）；rework_cost_usd 同理；adoption_rate_pct = drafts_adopted / drafts_generated * 100（无草稿→null）；saved_hours = labor_hours * adoption_rate_pct / 100（采纳率未知→null）；net_benefit_usd = saved_hours * rate - estimated_cost_usd（费率未设或 cost_status<>known→null）；roi_pct = net_benefit_usd / estimated_cost_usd * 100（net_benefit 为 null 或成本为 0→null）。
+         */
+        AIFinOpsReport: {
+            /** Format: uuid */
+            project_id: string;
+            window_days: number;
+            total_ai_tokens: number;
+            estimated_cost_usd: number | null;
+            /**
+             * @description no_data=窗口内无 ai_usage_records；unknown=有记录但存在 cost_usd IS NULL 或 measurement_status<>measured（estimated_cost_usd 仅汇总已计量行）；known=全部已计量
+             * @enum {string}
+             */
+            cost_status: "known" | "unknown" | "no_data";
+            drafts_generated: number;
+            drafts_adopted: number;
+            adoption_rate_pct: number | null;
+            completed_work_items: number;
+            cost_per_completed_item_usd: number | null;
+            rework_rate_14d_pct: number;
+            dod_blocked_count: number;
+            /** @description 窗口内 ai_effort_inputs.hours 合计 */
+            labor_hours: number;
+            labor_cost_usd: number | null;
+            /** @description ai_effort_inputs.source='rework' 的 hours 合计 */
+            rework_hours: number;
+            rework_cost_usd: number | null;
+            saved_hours: number | null;
+            net_benefit_usd: number | null;
+            roi_pct: number | null;
+            benefit_hourly_rate_usd: number | null;
+            effort_input_count: number;
+        };
+        /** BenefitRateRequest */
+        BenefitRateRequest: {
+            benefit_hourly_rate_usd: number | null;
+        };
+        /** BenefitRateResponse */
+        BenefitRateResponse: {
+            /** Format: uuid */
+            project_id: string;
+            benefit_hourly_rate_usd: number | null;
+        };
+        /** AIEffortInput */
+        AIEffortInput: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            work_item_id: string | null;
+            sprint_id: string | null;
+            user_id: string | null;
+            hours: number;
+            /** @description 默认 manual；rework 表示返工工时 */
+            source: string;
+            /** Format: date */
+            occurred_on: string;
+            note: string;
+            created_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** AIEffortInputWriteRequest */
+        AIEffortInputWriteRequest: {
+            work_item_id?: string | null;
+            sprint_id?: string | null;
+            user_id?: string | null;
+            hours: number;
+            source?: string | null;
+            /** Format: date */
+            occurred_on: string;
+            note?: string | null;
+        };
+        /** SCIMEmail */
+        SCIMEmail: {
+            value: string;
+            primary?: boolean;
+        };
+        /** SCIMUserResource */
+        SCIMUserResource: {
+            schemas: string[];
+            /** Format: uuid */
+            id: string;
+            externalId: string;
+            userName: string;
+            displayName: string;
+            active: boolean;
+            emails?: components["schemas"]["SCIMEmail"][];
+            meta: {
+                resourceType: string;
+                created?: string;
+                lastModified?: string;
+                location?: string;
+            };
+        };
+        /** SCIMUsersListResponse */
+        SCIMUsersListResponse: {
+            schemas: string[];
+            totalResults: number;
+            startIndex: number;
+            itemsPerPage: number;
+            Resources: components["schemas"]["SCIMUserResource"][];
+        };
+        /** SCIMGroupsListResponse */
+        SCIMGroupsListResponse: {
+            schemas: string[];
+            totalResults: number;
+            startIndex: number;
+            itemsPerPage: number;
+            /** @description 令牌范围内可证明组织归属的团队（SCIM Group）；跨组织、无主或多组织歧义的团队不返回 */
+            Resources: components["schemas"]["SCIMGroupResource"][];
+        };
+        /** SCIMGroupMember */
+        SCIMGroupMember: {
+            /**
+             * Format: uuid
+             * @description 成员用户 UUID
+             */
+            value: string;
+            display?: string;
+            $ref?: string;
+            type?: string;
+        };
+        /** SCIMGroupResource */
+        SCIMGroupResource: {
+            schemas: string[];
+            /** Format: uuid */
+            id: string;
+            /** @description 显式组映射：团队 key */
+            externalId: string;
+            /** @description 团队名称 */
+            displayName: string;
+            members: components["schemas"]["SCIMGroupMember"][];
+            meta: {
+                [key: string]: unknown;
+            };
+        };
+        /** SCIMGroupCreateRequest */
+        SCIMGroupCreateRequest: {
+            schemas?: string[];
+            /** @description 外部组唯一标识（同组织内唯一，重复投递幂等） */
+            externalId: string;
+            /** @description 组显示名，同时作为团队名称 */
+            displayName: string;
+            /** @description 成员用户 UUID 数组、单个成员对象或 UUID 字符串；须为同组织启用用户，角色固定 member */
+            members?: components["schemas"]["SCIMGroupMember"][] | components["schemas"]["SCIMGroupMember"] | string;
+        };
+        /** SCIMGroupMapping */
+        SCIMGroupMapping: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: uuid */
+            team_id: string;
+            external_id: string;
+            display_name: string;
+            /** @enum {string} */
+            provisioned_by: "admin" | "scim";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** SCIMGroupMappingCreateRequest */
+        SCIMGroupMappingCreateRequest: {
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: uuid */
+            team_id: string;
+            /** @description 同组织内唯一 */
+            external_id: string;
+            /** @description 缺省取团队名称 */
+            display_name?: string;
+        };
+        /** SCIMGroupMappingListResponse */
+        SCIMGroupMappingListResponse: {
+            items: components["schemas"]["SCIMGroupMapping"][];
+        };
+        /** SCIMGroupPatchRequest */
+        SCIMGroupPatchRequest: {
+            schemas?: string[];
+            Operations: {
+                /** @enum {string} */
+                op: "replace" | "add" | "remove";
+                /** @description displayName、members 或 members[value eq uuid] */
+                path?: string;
+                /** @description displayName 字符串，或 members 的成员对象/数组/用户 UUID */
+                value?: unknown;
+            }[];
+        };
+        /** SCIMUserWriteRequest */
+        SCIMUserWriteRequest: {
+            schemas?: string[];
+            externalId?: string;
+            userName: string;
+            displayName?: string;
+            emails?: components["schemas"]["SCIMEmail"][];
+            /** @description 兼容单值邮箱字段；优先取 emails 中 primary/首个非空值 */
+            email?: string;
+            /** @default true */
+            active: boolean;
+        };
+        /** SCIMPatchRequest */
+        SCIMPatchRequest: {
+            schemas?: string[];
+            Operations: {
+                /** @enum {string} */
+                op: "replace" | "add";
+                /** @description 仅支持 active */
+                path?: string;
+                value?: boolean | {
+                    [key: string]: unknown;
+                };
+            }[];
+        };
+        /** SCIMError */
+        SCIMError: {
+            schemas: string[];
+            detail: string;
+            /** @description HTTP 状态码的字符串形式 */
+            status: string;
+        };
+        /** SCIMServiceProviderConfig */
+        SCIMServiceProviderConfig: {
+            schemas: string[];
+            documentationUri?: string;
+            patch: {
+                supported?: boolean;
+            };
+            bulk: {
+                supported?: boolean;
+                maxOperations?: number;
+                maxPayloadSize?: number;
+            };
+            filter: {
+                supported?: boolean;
+                maxResults?: number;
+            };
+            changePassword?: {
+                supported?: boolean;
+            };
+            sort?: {
+                supported?: boolean;
+            };
+            etag?: {
+                supported?: boolean;
+            };
+            authenticationSchemes: {
+                [key: string]: unknown;
+            }[];
+            meta: {
+                [key: string]: unknown;
+            };
+        };
+        /** Organization */
+        Organization: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            /** @enum {string} */
+            isolation_mode: "strict" | "portfolio_logical";
+            scim_enabled: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** OrganizationCreateRequest */
+        OrganizationCreateRequest: {
+            slug: string;
+            name: string;
+            isolation_mode?: ("strict" | "portfolio_logical") | null;
+            scim_enabled?: boolean;
+        };
+        /** OrganizationIsolationUpdateRequest */
+        OrganizationIsolationUpdateRequest: {
+            /** @enum {string} */
+            isolation_mode: "strict" | "portfolio_logical";
+        };
+        /** OrganizationPortfolioBinding */
+        OrganizationPortfolioBinding: {
+            /** @enum {string} */
+            status: "bound";
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: uuid */
+            portfolio_id: string;
+        };
+        /**
+         * OIDCLoginResponse
+         * @description state 只通过 Set-Cookie: rdtools_oidc_state（HttpOnly, SameSite=Lax, Path=/api/v1/auth, Max-Age=600）下发，不在响应体重复返回。OIDC 未配置时返回 501。
+         */
+        OIDCLoginResponse: {
+            /** @description 含 response_type=code、client_id、redirect_uri、scope、state、nonce、code_challenge(S256) 的授权地址 */
+            auth_url: string;
+        };
+        /** MetricAnomaly */
+        MetricAnomaly: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            /** @enum {string} */
+            type: "cycle_time_spike" | "throughput_drop" | "wip_overload" | "bottleneck_buildup" | "defect_spike";
+            severity: string;
+            metric_value: number;
+            expected_range: {
+                [key: string]: unknown;
+            };
+            evidence: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description GET 不再同步调用外部模型，当前写入值恒为 unavailable
+             * @enum {string}
+             */
+            ai_status: "ok" | "unavailable" | "failed";
+            ai_analysis: string;
+            dedupe_key: string;
+            /** Format: date-time */
+            detected_at: string;
+            acknowledged_at: string | null;
+            dismissed_at: string | null;
+        };
+        /** AnomalyThresholdsResponse */
+        AnomalyThresholdsResponse: {
+            /** Format: uuid */
+            project_id: string;
+            /** @description 缺省：cycle_time_spike{sigma:2}、throughput_drop{pct:-30}、wip_overload{over_limit_count:1}、bottleneck_buildup{max_stuck:5}、defect_spike{pct:50} */
+            thresholds: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        /** AnomalyThresholdsUpdateRequest */
+        AnomalyThresholdsUpdateRequest: {
+            /** @description 按异常类型给该类型唯一字段；未列出的类型保持原值。未知类型、类型内未知字段、缺少必填字段、非数字/非整数或越界返回 422，且不写入任何行。 */
+            thresholds: {
+                /** CycleTimeSpikeThresholds */
+                cycle_time_spike?: {
+                    /**
+                     * Sigma
+                     * @description 合法范围 (0, 10]
+                     */
+                    sigma: number;
+                };
+                /** ThroughputDropThresholds */
+                throughput_drop?: {
+                    /**
+                     * Pct
+                     * @description 合法范围 [-100, 0)
+                     */
+                    pct: number;
+                };
+                /** WipOverloadThresholds */
+                wip_overload?: {
+                    /**
+                     * Over Limit Count
+                     * @description 合法范围 [1, 100]
+                     */
+                    over_limit_count: number;
+                };
+                /** BottleneckBuildupThresholds */
+                bottleneck_buildup?: {
+                    /**
+                     * Max Stuck
+                     * @description 合法范围 [0, 1000]
+                     */
+                    max_stuck: number;
+                };
+                /** DefectSpikeThresholds */
+                defect_spike?: {
+                    /**
+                     * Pct
+                     * @description 合法范围 [0, 1000]
+                     */
+                    pct: number;
+                };
+            };
+        };
+        /** QueueHealth */
+        QueueHealth: {
+            ok: boolean;
+            pending: number;
+            oldest_pending_seconds: number;
+            leased_timeout_count: number;
+            failure_rate_1h: number;
+        };
+        /** SystemHealthResponse */
+        SystemHealthResponse: {
+            /** @description database{ok,latency_ms}、queue{...}、redis{ok,latency_ms,configured} */
+            components: {
+                [key: string]: unknown;
+            };
+            queue: components["schemas"]["QueueHealth"];
+            scheduler: {
+                last_tick_at: string | null;
+                last_kind: string;
+            };
+            recent_failed_jobs: {
+                /** Format: uuid */
+                id: string;
+                action: string;
+                error_code: string;
+                finished_at: string | null;
+            }[];
+        };
+        /**
+         * ReadinessResponse
+         * @description 任一依赖（database/redis/queue）不健康时 status=degraded 且 HTTP 503。
+         */
+        ReadinessResponse: {
+            /** @enum {string} */
+            status: "ok" | "degraded";
+            uptime_seconds: number;
+            components: {
+                database?: {
+                    ok: boolean;
+                    latency_ms: number;
+                };
+                redis?: {
+                    ok: boolean;
+                    latency_ms: number;
+                    configured: boolean;
+                };
+                queue?: {
+                    ok: boolean;
+                    oldest_pending_seconds: number;
+                    leased_timeout_count: number;
+                    failure_rate_1h: number;
+                };
+            } & {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            timestamp: string;
+        };
+        /** AgentRunTraceStep */
+        AgentRunTraceStep: {
+            index: number;
+            thought: string | null;
+            tool: string | null;
+            arguments: unknown;
+            observation: string | null;
+            error: string | null;
+            /** Format: date-time */
+            created_at: string;
+            job_id: string | null;
+            attempt_id: string | null;
+            effect_attempt_id: string | null;
+        };
+        /** AgentRunTraceAttempt */
+        AgentRunTraceAttempt: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            job_id: string;
+            status: string;
+            started_at: string | null;
+            finished_at: string | null;
+            error_code: string;
+            retry_count: number;
+        };
+        /** AgentRunTraceArtifact */
+        AgentRunTraceArtifact: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            /** @description 当前实现恒为空字符串（仓库无制品下载路由） */
+            url: string;
+            /** @description 存在已发布 PR 时返回 */
+            pr_url?: string;
+            sha256: string;
+            size_bytes: number;
+            attempt_id: string | null;
+        };
+        /** AgentRunTraceSummary */
+        AgentRunTraceSummary: {
+            duration_ms: number;
+            step_count: number;
+            failed_step_count: number;
+            retry_count: number;
+            /** @description 仅在调用者具备显式 ai_finops view 授权或为平台管理员时返回；否则为 null */
+            total_tokens: number | null;
+            /** @description 仅在调用者具备显式 ai_finops view 授权或为平台管理员时返回；否则为 null */
+            cost_usd: number | null;
+        };
+        /** AgentRunTraceResponse */
+        AgentRunTraceResponse: {
+            /** @description durable run 或 coding run 的脱敏运行体（不含 steps/events） */
+            run: {
+                [key: string]: unknown;
+            };
+            steps: components["schemas"]["AgentRunTraceStep"][];
+            attempts: components["schemas"]["AgentRunTraceAttempt"][];
+            approvals: {
+                [key: string]: unknown;
+            }[];
+            artifacts: components["schemas"]["AgentRunTraceArtifact"][];
+            summary: components["schemas"]["AgentRunTraceSummary"];
+        };
+        /** AgentRunEvent */
+        AgentRunEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            run_id: string;
+            seq: number;
+            kind: string;
+            payload: unknown;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** AgentRunFilteredListResponse */
+        AgentRunFilteredListResponse: {
+            /** @description durable run 与 coding run 的脱敏列表项 */
+            items: {
+                [key: string]: unknown;
+            }[];
+            total: number;
+        };
+        /** TraceabilityCriterion */
+        TraceabilityCriterion: {
+            id: string;
+            requirement_id: string;
+            /** Format: uuid */
+            work_item_id: string;
+            index: number;
+            text: string;
+        };
+        /** TraceabilityChange */
+        TraceabilityChange: {
+            id: string;
+            requirement_id: string;
+            /** Format: uuid */
+            work_item_id: string;
+            /** @description branch|commit|pull_request */
+            kind: string;
+            external_id: string;
+            title: string;
+            url: string | null;
+            branch: string | null;
+            author: string | null;
+            provider: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** TraceabilityTestCase */
+        TraceabilityTestCase: {
+            id: string;
+            requirement_id: string;
+            work_item_id: string | null;
+            title: string;
+            priority: string;
+            status: string;
+            type: string;
+            result_count: number;
+            failed_or_blocked_results: number;
+            bug_ids: string[];
+        };
+        /** TraceabilityDefect */
+        TraceabilityDefect: {
+            id: string;
+            requirement_id: string;
+            /** Format: uuid */
+            work_item_id: string;
+            title: string;
+            status: string;
+            priority: string;
+            link_type: string;
+            source: string;
+            test_case_ids: string[];
+        };
+        /** TraceabilityLink */
+        TraceabilityLink: {
+            from_kind: string;
+            from_id: string;
+            to_kind: string;
+            to_id: string;
+            source: string;
+        };
+        /** TraceabilityMatrixResponse */
+        TraceabilityMatrixResponse: {
+            /** Format: uuid */
+            project_id: string;
+            /** @description 原有 requirements 聚合（键不变） */
+            requirements: unknown;
+            acceptance_criteria: components["schemas"]["TraceabilityCriterion"][];
+            changes: components["schemas"]["TraceabilityChange"][];
+            test_cases: components["schemas"]["TraceabilityTestCase"][];
+            defects: components["schemas"]["TraceabilityDefect"][];
+            links: components["schemas"]["TraceabilityLink"][];
+        };
+        WorkItemConflict: {
+            detail: string;
+            /** @enum {string} */
+            code?: "spec_gate" | "dod_gate" | "wip_limit" | "project_entry";
+            project_id?: string;
+            missing_clauses?: string[];
+        };
         /** AIDecompositionGenerateRequest */
         AIDecompositionGenerateRequest: {
             /**
@@ -7502,6 +9779,17 @@ export interface components {
             provider: string;
             /** Stub Responses */
             stub_responses: boolean;
+            /**
+             * Pricing Known
+             * @description 当前模型是否有显式或内置目录价格；未知价格不按 0 计
+             */
+            pricing_known: boolean;
+            /**
+             * Pricing Source
+             * @description configured（RDTOOLS_AI__PRICING 显式规则）、catalog（内置目录）或空字符串（未知）
+             */
+            pricing_source: string;
+            budget_policy: components["schemas"]["AIBudgetPolicy"];
         };
         /** AIWorkItemCitation */
         AIWorkItemCitation: {
@@ -8119,6 +10407,8 @@ export interface components {
         AuditLogResponse: {
             /** Action */
             action: string;
+            /** Actor Type */
+            actor_type: string;
             /** Changes */
             changes?: string | null;
             /**
@@ -8318,7 +10608,7 @@ export interface components {
          * AutomationTrigger
          * @enum {string}
          */
-        AutomationTrigger: "status_changed" | "test_failed" | "approval_decided" | "release_ready" | "manual" | "work_item_created" | "work_item_updated" | "weekly_schedule";
+        AutomationTrigger: "status_changed" | "test_failed" | "approval_decided" | "release_ready" | "manual" | "work_item_created" | "work_item_updated" | "weekly_schedule" | "pilot_schedule" | "sprint_closed";
         /** BlockedManagementItem */
         BlockedManagementItem: {
             /** Blocker Titles */
@@ -11114,7 +13404,7 @@ export interface components {
          * PermissionResource
          * @enum {string}
          */
-        PermissionResource: "projects" | "requirements" | "processes" | "issues" | "testing" | "releases" | "approvals" | "analytics" | "settings" | "attachments" | "integrations" | "work_items" | "sprints" | "comments" | "interactions" | "dashboards" | "repositories" | "code_agent";
+        PermissionResource: "projects" | "requirements" | "processes" | "issues" | "testing" | "releases" | "approvals" | "analytics" | "settings" | "attachments" | "integrations" | "work_items" | "sprints" | "comments" | "interactions" | "dashboards" | "repositories" | "code_agent" | "process_templates" | "team_norms" | "ai_finops";
         /** PersonActualHours */
         PersonActualHours: {
             /** Hours */
@@ -11327,6 +13617,11 @@ export interface components {
             updated_at: string;
             /** Wip Limit */
             wip_limit?: number | null;
+            /**
+             * Gate Role
+             * @description 门禁角色限制；空/null 表示不限
+             */
+            gate_role?: ("owner" | "admin" | "member") | null;
         };
         /**
          * ProcessStageType
@@ -11356,7 +13651,8 @@ export interface components {
         ProcessStatus: "draft" | "active" | "archived";
         /** ProcessTemplateRequest */
         ProcessTemplateRequest: {
-            methodology: components["schemas"]["ProcessMethodology"];
+            /** @description 未提供 template_id 时必填 */
+            methodology?: components["schemas"]["ProcessMethodology"] | null;
             /** Name */
             name?: string | null;
             /**
@@ -11364,6 +13660,11 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
+            /**
+             * Template Id
+             * @description 与 methodology 二选一（同时给出 422）；未知/停用模板 422
+             */
+            template_id?: string | null;
         };
         /** ProcessUpdate */
         ProcessUpdate: {
@@ -11507,6 +13808,11 @@ export interface components {
             status: components["schemas"]["ProjectStatus"];
             /** Working Days */
             working_days?: number[];
+            /**
+             * Template Id
+             * @description 可选项目模板 ID；提供时单事务落地状态/看板列/流程阶段/门禁策略/角色权限
+             */
+            template_id?: string | null;
         };
         /** ProjectManagementReport */
         ProjectManagementReport: {
@@ -11587,7 +13893,7 @@ export interface components {
              * Report Type
              * @enum {string}
              */
-            report_type: "daily" | "weekly" | "retrospective";
+            report_type: "daily" | "weekly" | "retrospective" | "pilot";
             /** Sprint Id */
             sprint_id?: string | null;
         };
@@ -11649,6 +13955,8 @@ export interface components {
             updated_at: string;
             /** Working Days */
             working_days?: number[];
+            /** @description 仅 POST /api/v1/projects 携带 template_id 时返回，其余响应不含该键 */
+            template_applied?: components["schemas"]["ProjectTemplateApplied"] | null;
         };
         /**
          * ProjectStatus
@@ -15584,8 +17892,30 @@ export interface components {
             /** Total */
             total: number;
         };
+        WorkspaceDeliveryQueue: {
+            total: number;
+            items: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                project_id: string;
+                title: string;
+                status: string;
+                /** Format: uuid */
+                work_item_id?: string | null;
+                work_item_key?: string | null;
+                severity?: string;
+                risk_type?: string;
+                evidence_count?: number;
+            }[];
+        };
         /** WorkspaceSummary */
         WorkspaceSummary: {
+            delivery?: {
+                risks: components["schemas"]["WorkspaceDeliveryQueue"];
+                runs: components["schemas"]["WorkspaceDeliveryQueue"];
+                evidence: components["schemas"]["WorkspaceDeliveryQueue"];
+            };
             /** As Of */
             as_of: string;
             /** Categories */
@@ -18221,10 +20551,11 @@ export interface operations {
             };
         };
     };
-    oidc_callback_api_v1_auth_oauth_oidc_callback_post: {
+    oidc_callback_get_api_v1_auth_oauth_oidc_callback_get: {
         parameters: {
-            query: {
-                code: string;
+            query?: {
+                code?: string;
+                state?: string;
             };
             header?: never;
             path?: never;
@@ -18241,6 +20572,87 @@ export interface operations {
                     "application/json": components["schemas"]["OAuthCallbackResponse"];
                 };
             };
+            /** @description 浏览器导航：303 重定向到固定同源 /login#oidc_handoff=<一次性交接码> */
+            303: {
+                headers: {
+                    /** @description 固定为 /login#oidc_handoff=<code> */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 无邮箱 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description state 缺失/未知/已消费/过期 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 用户已停用 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description id_token 校验失败 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    oidc_callback_api_v1_auth_oauth_oidc_callback_post: {
+        parameters: {
+            query: {
+                code: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthCallbackResponse"];
+                };
+            };
+            /** @description 无邮箱 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description state 缺失/未知/已消费/过期 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 用户已停用 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -18249,6 +20661,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description id_token 校验失败 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -21915,6 +24334,15 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Revision conflict or project admission rule rejection */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemConflict"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -21963,7 +24391,11 @@ export interface operations {
     };
     get_anomalies_api_v1_metrics_projects__project_id__anomalies_get: {
         parameters: {
-            query?: never;
+            query?: {
+                days?: number;
+                type?: string;
+                include_dismissed?: boolean;
+            };
             header?: never;
             path: {
                 project_id: string;
@@ -21978,10 +24410,22 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MetricAnomaly"][];
                 };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -24139,6 +26583,27 @@ export interface operations {
                     "application/json": components["schemas"]["ProcessDetailResponse"];
                 };
             };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -24508,10 +26973,8 @@ export interface operations {
     list_projects_api_v1_projects__get: {
         parameters: {
             query?: {
-                portfolio_id?: string | null;
-                status_?: components["schemas"]["ProjectStatus"] | null;
-                skip?: number;
-                limit?: number;
+                portfolio_id?: string;
+                status?: string;
             };
             header?: never;
             path?: never;
@@ -24527,6 +26990,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProjectResponse"][];
                 };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -24560,6 +27030,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProjectResponse"];
                 };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -30035,6 +32526,15 @@ export interface operations {
                     "application/json": components["schemas"]["WorkItemResponse"];
                 };
             };
+            /** @description Revision conflict or project admission rule rejection */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemConflict"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -30908,6 +33408,15 @@ export interface operations {
                     "application/json": components["schemas"]["WorkItemResponse"];
                 };
             };
+            /** @description Revision conflict or project admission rule rejection */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemConflict"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -31453,6 +33962,15 @@ export interface operations {
                     "application/json": components["schemas"]["WorkItemResponse"];
                 };
             };
+            /** @description Revision conflict or project admission rule rejection */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemConflict"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -31934,13 +34452,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 健康 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+            /** @description 降级 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
                 };
             };
         };
@@ -31981,6 +34508,3817 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    teamBaseline: {
+        parameters: {
+            query: {
+                pilot_date: string;
+                days?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 团队试点前后分层对照 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listInterventions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 项目风险干预记录 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>[];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getInterventionConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 读取周期扫描配置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setInterventionConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                    interval_minutes?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 设置周期扫描 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scanInterventions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    auto_scan_enabled?: boolean;
+                    interval_minutes?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 项目风险扫描 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createRetrospective: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                risk_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    description?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 创建复盘事项 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description 创建复盘事项 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    previewKnowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    work_item_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 预览项目知识草稿 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publishKnowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    work_item_id: string;
+                    confirm: boolean;
+                    expected_revision: number;
+                    drafts: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description 审核并发布项目知识 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    managementAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    question: string;
+                    /** @default 30 */
+                    days?: number;
+                    /** @default false */
+                    use_ai?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description 项目管理只读问答 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_coding_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    post_coding_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    diff: string;
+                    commit_sha?: string;
+                    base_ref?: string;
+                    head_ref?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_coding_context: {
+        parameters: {
+            query?: {
+                limit?: number;
+                max_items?: number;
+                max_chars?: number;
+            };
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 事项编码上下文 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_coding_evidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 事项交付证据 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_coding_impact: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 项目 AI 辅助分组对比 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_flow_diagnosis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 项目流程诊断 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_portfolio_risks: {
+        parameters: {
+            query?: {
+                days?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 可见项目与团队风险概览 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_api_v1_ai_governance_dod_clauses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_ai_governance_projects_project_id_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    put_api_v1_ai_governance_projects_project_id_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_ai_governance_projects_project_id_spec_gates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_ai_governance_work_items_work_item_id_spec_gate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    put_api_v1_ai_governance_work_items_work_item_id_spec_gate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_ai_governance_work_items_work_item_id_dod_checks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    put_api_v1_ai_governance_work_items_work_item_id_dod_checks_clause_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+                clause_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    post_api_v1_ai_governance_work_items_work_item_id_evaluate_gate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_ai_governance_projects_project_id_gate_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_ai_governance_shared_contexts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    post_api_v1_ai_governance_shared_contexts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    put_api_v1_ai_governance_shared_contexts_context_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                context_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    delete_api_v1_ai_governance_shared_contexts_context_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                context_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_ai_governance_projects_project_id_pr_metrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    post_api_v1_ai_governance_projects_project_id_pr_metrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_ai_governance_projects_project_id_metrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    post_api_v1_ai_governance_projects_project_id_sync_alerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_ai_governance_projects_project_id_pilot_report: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        finops?: components["schemas"]["AIFinOpsReport"];
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    get_api_v1_ai_governance_projects_project_id_capacity_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    patch_api_v1_ai_governance_capacities_capacity_id_review_hours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capacity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_ai_governance_kanban_boards_board_id_sle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    put_api_v1_ai_governance_kanban_boards_board_id_sle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    patch_api_v1_ai_governance_kanban_columns_column_id_wip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                column_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_ai_governance_portfolios_portfolio_id_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    put_api_v1_ai_governance_portfolios_portfolio_id_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    post_api_v1_im_callbacks_platform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_im_callbacks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_automations_v2_projects_project_id_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    post_api_v1_automations_v2_projects_project_id_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    delete_api_v1_automations_v2_rules_rule_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    post_api_v1_automations_v2_rules_rule_id_dry_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_automations_v2_projects_project_id_executions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_ai_platform_model_routes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    post_api_v1_ai_platform_projects_project_id_embeddings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    post_api_v1_ai_platform_projects_project_id_hybrid_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    get_api_v1_enterprise_organizations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"][];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    post_api_v1_enterprise_organizations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_api_v1_enterprise_organizations_org_id_portfolios_portfolio_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationPortfolioBinding"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_api_v1_scim_v2_Users: {
+        parameters: {
+            query?: {
+                filter?: string;
+                startIndex?: number;
+                count?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMUsersListResponse"];
+                };
+            };
+            /** @description filter/分页非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+            /** @description SCIM 服务令牌无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SCIM 未启用 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    post_api_v1_scim_v2_Users: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SCIMUserWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMUserResource"];
+                };
+            };
+            /** @description 请求体非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SCIM 服务令牌无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SCIM 未启用 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description email/externalId 冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 缺 userName/email */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_api_v1_enterprise_projects_project_id_ai_finops: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIFinOpsReport"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_project_template_api_v1_projects_preview_template_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectTemplatePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectTemplatePreview"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_process_templates_api_v1_process_templates_get: {
+        parameters: {
+            query?: {
+                active_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessTemplateResponse"][];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_process_template_api_v1_process_templates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcessTemplateCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessTemplateResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_process_template_api_v1_process_templates_template_id_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessTemplateResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_process_template_api_v1_process_templates_template_id_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcessTemplateUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessTemplateResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_process_template_api_v1_process_templates_template_id_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_team_norms_api_v1_teams_team_id_norms_get: {
+        parameters: {
+            query?: {
+                /** @description 可选项目范围 */
+                project_id?: string;
+            };
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamNormResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_team_norms_api_v1_teams_team_id_norms_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamNormUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamNormResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_api_v1_enterprise_projects_project_id_ai_finops_rate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BenefitRateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitRateResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_effort_inputs_api_v1_projects_project_id_ai_effort_inputs_get: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                work_item_id?: string;
+                sprint_id?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIEffortInput"][];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_ai_effort_input_api_v1_projects_project_id_ai_effort_inputs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIEffortInputWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIEffortInput"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_ai_effort_input_api_v1_ai_effort_inputs_input_id_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                input_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIEffortInputWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIEffortInput"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_ai_effort_input_api_v1_ai_effort_inputs_input_id_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                input_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scim_service_provider_config_api_v1_scim_v2_ServiceProviderConfig_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMServiceProviderConfig"];
+                };
+            };
+            /** @description SCIM 服务令牌无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+            /** @description SCIM 未启用 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scim_get_user_api_v1_scim_v2_Users_user_id_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMUserResource"];
+                };
+            };
+            /** @description SCIM 服务令牌无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SCIM 未启用或用户不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scim_delete_user_api_v1_scim_v2_Users_user_id_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SCIM 服务令牌无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 用户不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scim_patch_user_api_v1_scim_v2_Users_user_id_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SCIMPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMUserResource"];
+                };
+            };
+            /** @description 不支持的 op/path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+            /** @description SCIM 服务令牌无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 用户不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scim_list_groups_api_v1_scim_v2_Groups_get: {
+        parameters: {
+            query?: {
+                startIndex?: number;
+                count?: number;
+                /** @description 仅支持 displayName eq X 或 externalId eq X */
+                filter?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMGroupsListResponse"];
+                };
+            };
+            /** @description 分页参数或过滤语法非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+            /** @description SCIM 服务令牌无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SCIM 未启用 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scim_create_group_api_v1_scim_v2_Groups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SCIMGroupCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 同组织同 externalId 的重复投递，返回既有 SCIM 预置组 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMGroupResource"];
+                };
+            };
+            /** @description 已创建 SCIM 预置组（Location 头为 /api/v1/scim/v2/Groups/{id}） */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMGroupResource"];
+                };
+            };
+            /** @description externalId/displayName 为空或成员格式非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+            /** @description SCIM 服务令牌无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 未限定组织的令牌禁止创建组 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+            /** @description SCIM 未启用或成员用户不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+            /** @description externalId 已映射到人工团队，或成员与组不属于同一组织 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+            /** @description 成员用户已停用 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+        };
+    };
+    scim_get_group_api_v1_scim_v2_Groups_group_id_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMGroupResource"];
+                };
+            };
+            /** @description SCIM 服务令牌无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SCIM 未启用或组不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scim_delete_group_api_v1_scim_v2_Groups_group_id_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SCIM 服务令牌无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SCIM 未启用或组不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 人工团队/管理员映射/含人工成员/被项目或工作项引用，禁止删除 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+        };
+    };
+    scim_patch_group_api_v1_scim_v2_Groups_group_id_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SCIMGroupPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMGroupResource"];
+                };
+            };
+            /** @description 不支持的 op/path 或成员格式非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+            /** @description SCIM 服务令牌无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SCIM 未启用、组或成员不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 组只读、跨组织成员或成员非 SCIM 授权 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+            /** @description 成员用户已停用 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMError"];
+                };
+            };
+        };
+    };
+    put_api_v1_enterprise_organizations_org_id_isolation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationIsolationUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_scim_group_mappings_api_v1_enterprise_scim_group_mappings_get: {
+        parameters: {
+            query?: {
+                organization_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMGroupMappingListResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_scim_group_mapping_api_v1_enterprise_scim_group_mappings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SCIMGroupMappingCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SCIMGroupMapping"];
+                };
+            };
+            /** @description 缺少必填字段或 UUID 非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 组织或团队不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 团队已有映射或同组织 external_id 重复 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_scim_group_mapping_api_v1_enterprise_scim_group_mappings_mapping_id_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mapping_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除映射 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 映射不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    oauth_rebind_preview_api_v1_auth_oauth_rebind_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthRebindRequest"];
+            };
+        };
+        responses: {
+            /** @description 预览结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthRebindPreview"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 用户不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 身份标识或 provider 非法 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description OIDC 未配置 */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    oauth_rebind_confirmation_api_v1_auth_oauth_rebind_confirmations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthRebindRequest"];
+            };
+        };
+        responses: {
+            /** @description 确认码已签发 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthRebindConfirmation"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 身份已绑定当前账户或其他账户 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 身份标识或 provider 非法 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description OIDC 未配置 */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    organization_backfill_api_v1_enterprise_organizations_backfill_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgBackfillRequest"];
+            };
+        };
+        responses: {
+            /** @description 预览或应用结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgBackfillResult"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 存在原值冲突或记录/组织不存在；整批回滚，响应体为逐项冲突结果 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgBackfillResult"];
+                };
+            };
+            /** @description 映射非法、缺少/错误 confirm 或 strict 组织未确认 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    oidc_handoff_exchange_api_v1_auth_oidc_handoff_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OIDCHandoffRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthCallbackResponse"];
+                };
+            };
+            /** @description 交接码无效、已消费或已过期 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 用户已停用 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 缺少登录交接码 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description OIDC 未配置 */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    oidc_login_api_v1_auth_oidc_login_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OIDCLoginResponse"];
+                };
+            };
+            /** @description OIDC 未配置 */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    post_api_v1_metrics_projects_project_id_anomalies_anomaly_id_acknowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                anomaly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricAnomaly"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_api_v1_metrics_projects_project_id_anomalies_anomaly_id_dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                anomaly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricAnomaly"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_api_v1_metrics_projects_project_id_anomaly_thresholds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomalyThresholdsResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_api_v1_metrics_projects_project_id_anomaly_thresholds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnomalyThresholdsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomalyThresholdsResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_api_v1_admin_system_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemHealthResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_api_v1_agent_runs: {
+        parameters: {
+            query?: {
+                limit?: number;
+                project_id?: string;
+                status?: string;
+                error_code?: string;
+                from?: string;
+                /** @description 必须不早于 from */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunFilteredListResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_api_v1_agent_runs_run_id_trace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunTraceResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_api_v1_agent_runs_run_id_events: {
+        parameters: {
+            query?: {
+                after_seq?: number;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunEvent"][];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_api_v1_traceability_projects_project_id_matrix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceabilityMatrixResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

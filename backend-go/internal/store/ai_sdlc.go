@@ -172,6 +172,9 @@ func (s *Store) CreateSDLCDraft(ctx context.Context, p authz.Principal, project 
 	if err := authz.EnsureProjectPermission(ctx, s.pool, p, &project, authz.ResourceRequirements, authz.ActionCreate); err != nil {
 		return RefinementDraft{}, err
 	}
+	if err := s.ensureOrgProject(ctx, p, project); err != nil {
+		return RefinementDraft{}, err
+	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return RefinementDraft{}, err
@@ -269,6 +272,9 @@ func (s *Store) ApplySDLCPlan(ctx context.Context, p authz.Principal, project st
 	if err := authz.EnsureProjectPermission(ctx, tx, p, &project, authz.ResourceProjects, authz.ActionEdit); err != nil {
 		return nil, err
 	}
+	if err := s.ensureOrgProjectQ(ctx, tx, p, project); err != nil {
+		return nil, err
+	}
 	created, err := s.writeSDLCRecords(ctx, tx, p, project, payload, "ai_sdlc_orchestrator")
 	if err != nil {
 		return nil, err
@@ -276,8 +282,14 @@ func (s *Store) ApplySDLCPlan(ctx context.Context, p authz.Principal, project st
 	return created, tx.Commit(ctx)
 }
 
+// writeSDLCRecords creates the SDLC plan's requirements, work items and test
+// cases inside the caller's transaction after checking project edit access and
+// the strict-organization boundary for the target project.
 func (s *Store) writeSDLCRecords(ctx context.Context, tx pgx.Tx, p authz.Principal, project string, payload SDLCPayload, source string) ([]map[string]any, error) {
 	if err := authz.EnsureProjectPermission(ctx, tx, p, &project, authz.ResourceWorkItems, authz.ActionCreate); err != nil {
+		return nil, err
+	}
+	if err := s.ensureOrgProjectQ(ctx, tx, p, project); err != nil {
 		return nil, err
 	}
 	if len(payload.TestCases) > 0 {

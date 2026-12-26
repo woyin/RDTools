@@ -43,6 +43,41 @@ describe('useAuth', () => {
     expect(result.current.user).toEqual({ id: '1', role: 'admin' });
   });
 
+  // P07-BROWSER-HANDOFF regressions.
+  it('skips /auth/me and drops the revoked token when landing on /login with a pending handoff', async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, pathname: '/login', hash: '#oidc_handoff=one-time-code', search: '' },
+    });
+    try {
+      localStorage.setItem('token', 'revoked-pre-rebind-token');
+      localStorage.setItem('user', JSON.stringify({ id: 'old' }));
+      const { result } = renderAuth();
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(meMock).not.toHaveBeenCalled();
+      expect(localStorage.getItem('token')).toBeNull();
+      expect(localStorage.getItem('user')).toBeNull();
+      expect(result.current.isAuthenticated).toBe(false);
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+    }
+  });
+
+  it('does not let a superseded token response wipe the new handoff session', async () => {
+    localStorage.setItem('token', 'revoked-pre-rebind-token');
+    let rejectMe;
+    meMock.mockImplementation(() => new Promise((_, reject) => { rejectMe = reject; }));
+    const { result } = renderAuth();
+    await waitFor(() => expect(meMock).toHaveBeenCalledTimes(1));
+    localStorage.setItem('token', 'fresh-handoff-token');
+    await act(async () => {
+      rejectMe({ response: { status: 401 } });
+    });
+    expect(localStorage.getItem('token')).toBe('fresh-handoff-token');
+    expect(result.current.isAuthenticated).toBe(false);
+  });
+
   it('logs in and stores token', async () => {
     loginMock.mockResolvedValue({ data: { access_token: 'tok123' } });
     const { result } = renderAuth();

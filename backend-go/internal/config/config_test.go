@@ -16,6 +16,13 @@ func setBaseEnv(t *testing.T) {
 	t.Setenv("RDTOOLS_AI__STUB_RESPONSES", "")
 	t.Setenv("RDTOOLS_AI__DEFAULT_PROVIDER", "")
 	t.Setenv("RDTOOLS_AI__DRAFT_TIMEOUT_SECONDS", "")
+	t.Setenv("RDTOOLS_AI__PRICING", "")
+	t.Setenv("RDTOOLS_AI__CPA_ENV_ENABLED", "")
+	t.Setenv("RDTOOLS_CONFIG__DOTENV_PATH", "")
+	t.Setenv("RDTOOLS_DOTENV_DISABLED", "")
+	t.Setenv("CPA_BASE_URL", "")
+	t.Setenv("CPA_API_KEY", "")
+	t.Setenv("CPA_MODELS", "")
 	for _, provider := range []string{"OPENAI", "GOOGLE", "ANTHROPIC", "LOCAL"} {
 		for _, suffix := range []string{"API_KEY", "MODEL", "API_BASE"} {
 			t.Setenv("RDTOOLS_AI__"+provider+"__"+suffix, "")

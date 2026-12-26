@@ -4,7 +4,7 @@
 
 1. `CI` 在提交上通过（测试、静态门禁、E2E、镜像启动检查）。
 2. `Container image` 构建镜像，用根目录的 `compose.yaml` 把整套服务跑起来并通过 `docs/ops/full-go/verify-compose.mjs` 的验收旅程，然后才发布 `sha-<前 7 位>`、`master`、`latest` 标签。
-3. `CD` 等到该 `sha-` 镜像出现后调用部署 webhook，再检查生产就绪。
+3. 默认分支的 `Container image` 在发布成功后调用 `CD`，传入已验收的提交 SHA。`CD` 核对镜像标签后调用部署 webhook，再检查生产就绪。手动构建和版本标签构建不会自动部署。
 
 ## 主机准备
 

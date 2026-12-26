@@ -24,6 +24,9 @@ type Item = { id: string; title: string; description: string; acceptance_criteri
 async function source(page: Page, request: APIRequestContext, token: string, projectId: string) {
   const item = await api<Item>(request, token, 'POST', '/work-items', { project_id: projectId, type: 'epic', title: `RW06 ${crypto.randomUUID()}`, description: '用户可以切换主题；实现主路径后验证边界。', acceptance_criteria: '原始验收标准' });
   await page.goto(`/work-items?focus=${item.id}`);
+  // E19: heavy panels stay unmounted until their section is opened.
+  await page.getByTestId('detail-section-toggle-ai').click();
+  await expect(page.getByTestId('detail-section-toggle-ai')).toHaveAttribute('aria-expanded', 'true');
   const panel = page.getByTestId('detail-ai-placeholder');
   await expect(panel.getByRole('button', { name: '完善需求', exact: true })).toBeVisible();
   return { item, panel };

@@ -27,6 +27,9 @@ func (s *Store) ListCoreAIDrafts(ctx context.Context, p authz.Principal, project
 		if err := authz.EnsureProjectPermission(ctx, s.pool, p, &project, resource, authz.ActionView); err != nil {
 			return nil, err
 		}
+		if err := s.ensureOrgProject(ctx, p, project); err != nil {
+			return nil, err
+		}
 	}
 	rows, err := s.pool.Query(ctx, aiDraftSelect+` WHERE kind=$1 AND status='pending' AND (nullif($2,'') IS NULL OR project_id=nullif($2,'')::uuid) ORDER BY created_at DESC,id DESC`, kind, project)
 	if err != nil {
@@ -55,6 +58,14 @@ func (s *Store) ListCoreAIDrafts(ctx context.Context, p authz.Principal, project
 	for _, draft := range drafts {
 		err := authz.EnsureProjectPermission(ctx, s.pool, p, &draft.ProjectID, resource, authz.ActionView)
 		if err == nil {
+			// A strict organization hides drafts of another tenant's project
+			// even when the caller holds a role on that project.
+			if orgErr := s.ensureOrgProject(ctx, p, draft.ProjectID); orgErr != nil {
+				if errors.Is(orgErr, ErrNotFound) {
+					continue
+				}
+				return nil, orgErr
+			}
 			visible = append(visible, draft)
 		} else if !errors.Is(err, authz.ErrNotProjectMember) && !errors.Is(err, authz.ErrPermissionDenied) {
 			return nil, err
@@ -86,8 +97,16 @@ func loadCoreDraft(ctx context.Context, q Querier, p authz.Principal, id, kind, 
 	if err != nil {
 		return draft, err
 	}
-	err = authz.EnsureProjectPermission(ctx, q, p, &draft.ProjectID, resource, action)
-	return draft, err
+	if err = authz.EnsureProjectPermission(ctx, q, p, &draft.ProjectID, resource, action); err != nil {
+		return draft, err
+	}
+	// A strict organization hides drafts of another tenant's project (and of
+	// unattributed projects) even when the caller holds a role on that project.
+	org, err := authz.OrganizationScope(ctx, q, p)
+	if err != nil {
+		return draft, err
+	}
+	return draft, ensureProjectInOrgQ(ctx, q, org, draft.ProjectID)
 }
 
 type coreDraftWriter func(context.Context, pgx.Tx, authz.Principal, RefinementDraft) ([]map[string]any, error)

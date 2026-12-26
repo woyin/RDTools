@@ -491,6 +491,9 @@ func (s *Store) CreateWorkItemTx(ctx context.Context, tx pgx.Tx, userID string, 
 			*input.ProjectID).Scan(&allocated); err != nil {
 			return WorkItem{}, err
 		}
+		if err := checkProjectEntry(ctx, tx, input.ProjectID, input.Status); err != nil {
+			return WorkItem{}, err
+		}
 		allocated--
 		number = &allocated
 		var maxRank *string
@@ -589,7 +592,7 @@ func (s *Store) TransitionWorkItemFrom(ctx context.Context, userID string, isAdm
 	defer func() { _ = tx.Rollback(ctx) }()
 	item, err := s.transitionWorkItemTx(ctx, tx, userID, isAdmin, workItemID, nextStatus, expected, entrypoint)
 	if err != nil {
-		return WorkItem{}, err
+		return WorkItem{}, s.finishRejection(ctx, tx, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return WorkItem{}, err
@@ -602,6 +605,8 @@ func (s *Store) TransitionWorkItemFrom(ctx context.Context, userID string, isAdm
 func (s *Store) transitionWorkItemTx(ctx context.Context, tx pgx.Tx, userID string, isAdmin bool, workItemID, nextStatus string, expected *int, entrypoint string) (WorkItem, error) {
 	return s.transitionWorkItemMutationTx(ctx, tx, userID, isAdmin, workItemID, nextStatus, expected, entrypoint, true)
 }
+
+// transitionWorkItemMutationTx applies workflow and capacity checks before the revision CAS.
 func (s *Store) transitionWorkItemMutationTx(ctx context.Context, tx pgx.Tx, userID string, isAdmin bool, workItemID, nextStatus string, expected *int, entrypoint string, audit bool) (WorkItem, error) {
 	item, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -625,6 +630,9 @@ func (s *Store) transitionWorkItemMutationTx(ctx context.Context, tx pgx.Tx, use
 	guard := item.Revision
 	if expected != nil {
 		guard = *expected
+	}
+	if err := checkAdmission(ctx, tx, item, nextStatus, userID, guard); err != nil {
+		return WorkItem{}, err
 	}
 	resolutionValue, setResolution := ResolutionFor(nextCategory, item.Resolution)
 	query := `UPDATE work_items SET status = $1, revision = revision + 1`
@@ -683,7 +691,7 @@ func (s *Store) UpdateWorkItem(ctx context.Context, userID string, isAdmin bool,
 	defer tx.Rollback(ctx)
 	item, err := s.UpdateWorkItemTx(ctx, tx, userID, isAdmin, workItemID, input)
 	if err != nil {
-		return WorkItem{}, err
+		return WorkItem{}, s.finishRejection(ctx, tx, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return WorkItem{}, err
@@ -722,6 +730,15 @@ func (s *Store) UpdateWorkItemTx(ctx context.Context, tx pgx.Tx, userID string, 
 
 	beforeStatus, beforeRevision := item.Status, item.Revision
 	statusChanged := input.Status != nil && *input.Status != item.Status
+	if moved {
+		status := item.Status
+		if input.Status != nil {
+			status = *input.Status
+		}
+		if err := checkProjectEntry(ctx, tx, targetProjectID, status); err != nil {
+			return WorkItem{}, err
+		}
+	}
 	if statusChanged {
 		if err = s.wiWriteApplyStatusChange(ctx, tx, userID, isAdmin, item, workItemID, input); err != nil {
 			return WorkItem{}, err
@@ -918,6 +935,12 @@ func (s *Store) wiWriteApplyStatusChange(ctx context.Context, tx pgx.Tx, userID 
 	guard := item.Revision
 	if input.ExpectedRevision != nil {
 		guard = *input.ExpectedRevision
+	}
+	target, _ := wiWriteTargetProject(item, input.Fields)
+	if sameOptionalUUID(item.ProjectID, target) {
+		if err := checkAdmission(ctx, tx, item, *input.Status, userID, guard); err != nil {
+			return err
+		}
 	}
 	resolutionValue, setResolution := ResolutionFor(nextCategory, item.Resolution)
 	query := `UPDATE work_items SET status = $1, revision = revision + 1`

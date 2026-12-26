@@ -184,6 +184,15 @@ func (s *Server) aiCoreProject(w http.ResponseWriter, r *http.Request, user stor
 		s.writeWorkItemError(w, err)
 		return false
 	}
+	// R1: the permission cell alone is not an organization boundary. A member of
+	// both organizations would otherwise reach another tenant's project (or an
+	// unattributed project under strict isolation) through every AI route that
+	// funnels through here: natural-language search, AI SDLC, AI analysis/chat
+	// and project-report drafts.
+	if err := s.store.EnsureProjectOrgAccess(r.Context(), principal(user), id); err != nil {
+		s.writeWorkItemError(w, err)
+		return false
+	}
 	return true
 }
 

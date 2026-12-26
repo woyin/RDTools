@@ -15,11 +15,12 @@ type auditLogResponse struct {
 	Changes    *string `json:"changes"`
 	IPAddress  *string `json:"ip_address"`
 	UserAgent  *string `json:"user_agent"`
+	ActorType  string  `json:"actor_type"`
 	CreatedAt  string  `json:"created_at"`
 }
 
 func auditResponse(row store.AuditLog) auditLogResponse {
-	return auditLogResponse{row.ID, row.UserID, row.Action, row.EntityType, row.EntityID, row.Changes, row.IPAddress, row.UserAgent, pythonDateTime(row.CreatedAt)}
+	return auditLogResponse{row.ID, row.UserID, row.Action, row.EntityType, row.EntityID, row.Changes, row.IPAddress, row.UserAgent, row.ActorType, pythonDateTime(row.CreatedAt)}
 }
 func (s *Server) auditAdmin(w http.ResponseWriter, r *http.Request) bool {
 	user, failure := s.currentUser(r)

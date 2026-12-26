@@ -30,6 +30,9 @@ func (s *Server) enqueueAIReport(w http.ResponseWriter, r *http.Request) {
 	if !s.aiCoreProject(w, r, user, body.ProjectID, authz.ResourceProjects, authz.ActionView) {
 		return
 	}
+	if !s.aiReportProjectOrg(w, r, user, body.ProjectID) {
+		return
+	}
 	if body.ReportType == "retrospective" && (!uuidPattern.MatchString(body.SprintID) || body.DateFrom != "" || body.DateTo != "") {
 		writeDetail(w, 422, "迭代回顾必须指定迭代，日期由迭代确定", nil)
 		return
@@ -56,6 +59,9 @@ func (s *Server) aiReportTask(w http.ResponseWriter, r *http.Request) {
 	if !s.aiCoreProject(w, r, user, project, authz.ResourceProjects, authz.ActionView) {
 		return
 	}
+	if !s.aiReportProjectOrg(w, r, user, project) {
+		return
+	}
 	result, err := s.store.ProjectReportDraftTask(r.Context(), project, id, r.Method == http.MethodPost)
 	if err != nil {
 		s.writeAIError(w, err)
@@ -73,6 +79,14 @@ func (s *Server) listAICoreReports(w http.ResponseWriter, r *http.Request) {
 	if !s.aiCoreProject(w, r, user, project, authz.ResourceProjects, authz.ActionView) {
 		return
 	}
+	if !s.aiReportProjectOrg(w, r, user, project) {
+		return
+	}
+	canFinOps, err := s.store.CanViewAIFinOps(r.Context(), principal(user), project)
+	if err != nil {
+		s.writeAIError(w, err)
+		return
+	}
 	if r.URL.Path == "/api/v1/ai/project-reports/drafts" {
 		rows, err := s.store.ListCoreAIDrafts(r.Context(), principal(user), project, store.ProjectReportDraftKind, authz.ResourceProjects)
 		if err != nil {
@@ -81,17 +95,30 @@ func (s *Server) listAICoreReports(w http.ResponseWriter, r *http.Request) {
 		}
 		drafts := make([]refinementDraftResponse, 0, len(rows))
 		for _, row := range rows {
+			if !canFinOps {
+				row.Payload = store.SanitizeProjectReportDraftPayload(row.Payload)
+			}
 			drafts = append(drafts, toRefinementDraftResponse(row))
 		}
 		writeJSON(w, 200, drafts)
 		return
 	}
-	rows, err := s.store.ListPublishedProjectReports(r.Context(), project)
+	rows, err := s.store.ListPublishedProjectReports(r.Context(), principal(user), project)
 	if err != nil {
 		s.writeAIError(w, err)
 		return
 	}
 	writeJSON(w, 200, rows)
+}
+
+// aiReportProjectOrg enforces strict organization isolation for report routes
+// after the project permission check.
+func (s *Server) aiReportProjectOrg(w http.ResponseWriter, r *http.Request, user store.User, project string) bool {
+	if err := s.store.EnsureProjectOrgAccess(r.Context(), principal(user), project); err != nil {
+		s.writeWorkItemError(w, err)
+		return false
+	}
+	return true
 }
 
 func (s *Server) reviewAIReport(w http.ResponseWriter, r *http.Request) {

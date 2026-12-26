@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-var automationTriggers = map[string]bool{"status_changed": true, "test_failed": true, "approval_decided": true, "release_ready": true, "manual": true, "work_item_created": true, "work_item_updated": true, "weekly_schedule": true}
+var automationTriggers = map[string]bool{"status_changed": true, "test_failed": true, "approval_decided": true, "release_ready": true, "manual": true, "work_item_created": true, "work_item_updated": true, "weekly_schedule": true, "pilot_schedule": true, "sprint_closed": true}
 var automationActions = map[string]bool{"create_issue": true, "create_approval": true, "notify_owner": true, "generate_ai_summary": true, "update_status": true, "generate_ai_draft": true}
 
 // ValidAutomationTrigger reports whether the trigger is registered.
@@ -22,12 +22,24 @@ func automationRunMissing() error {
 	return RuleError{Status: 404, Detail: "自动化运行记录不存在"}
 }
 
-func validateAutomationConfig(trigger, action, raw string) (string, error) {
-	expected, feature := "requirement_refinement", "requirement.refine"
-	if trigger == "weekly_schedule" {
-		expected, feature = "weekly_report", "report.draft"
+// aiAutomationDraftKind maps an AI draft trigger to the draft kind and AI
+// feature its action_config.kind must declare.
+func aiAutomationDraftKind(trigger string) (kind, feature string, ok bool) {
+	switch trigger {
+	case "work_item_created", "work_item_updated":
+		return "requirement_refinement", "requirement.refine", true
+	case "weekly_schedule":
+		return "weekly_report", "report.draft", true
+	case "pilot_schedule":
+		return "pilot_report", "report.draft", true
+	case "sprint_closed":
+		return "retrospective_report", "report.draft", true
 	}
-	aiTrigger := trigger == "work_item_created" || trigger == "work_item_updated" || trigger == "weekly_schedule"
+	return "", "", false
+}
+
+func validateAutomationConfig(trigger, action, raw string) (string, error) {
+	expected, feature, aiTrigger := aiAutomationDraftKind(trigger)
 	if action != "generate_ai_draft" {
 		if aiTrigger {
 			return "", RuleError{Status: 422, Detail: "AI 草稿触发器必须使用 AI 草稿动作"}
@@ -35,7 +47,7 @@ func validateAutomationConfig(trigger, action, raw string) (string, error) {
 		return "", nil
 	}
 	if !aiTrigger {
-		return "", RuleError{Status: 422, Detail: "AI 草稿仅支持事项变更或每周定时触发"}
+		return "", RuleError{Status: 422, Detail: "AI 草稿仅支持事项变更、每周/试点定时触发或迭代关闭触发"}
 	}
 	if raw == "" {
 		raw = "{}"
@@ -191,7 +203,7 @@ func (s *Store) SimulateAutomationRule(ctx context.Context, rule string) (json.R
 		return nil, err
 	}
 	if action == "generate_ai_draft" {
-		return nil, RuleError{Status: 422, Detail: "AI 草稿规则通过真实事项事件或每周队列运行；此接口只提供动作预览"}
+		return nil, RuleError{Status: 422, Detail: "AI 草稿规则通过真实事项事件、每周/试点定时队列或迭代关闭事件运行；此接口只提供动作预览"}
 	}
 	return insertAutomationRun(ctx, s.pool, rule, "skipped", nil, fmt.Sprintf("模拟预览：当 %s 时执行 %s；未执行动作，也未修改数据。", trigger, action))
 }

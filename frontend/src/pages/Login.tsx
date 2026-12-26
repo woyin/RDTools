@@ -1,6 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogIn, User, Lock, ShieldCheck , Globe } from 'lucide-react';
+import { LogIn, User, Lock, ShieldCheck, Globe } from 'lucide-react';
+import { authApi } from '../api/client';
+import { describeApiError } from '../lib/apiError';
+import { readOidcHandoff, stripOidcHandoff } from '../lib/oidcHandoff';
 import useAuth from '../hooks/useAuth';
 
 interface LoginResponse {
@@ -17,6 +20,9 @@ interface LoginForm {
   password: string;
 }
 
+// readOidcHandoff / stripOidcHandoff live in lib/oidcHandoff: the fragment is
+// read once here, stripped from the address bar and history, and shared with
+// the auth provider and API client so a stale token cannot drop it.
 export default function Login() {
   const navigate = useNavigate();
   const { login, refreshUser } = useAuth();
@@ -26,6 +32,44 @@ export default function Login() {
   const [pendingToken, setPendingToken] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [oidcLoading, setOidcLoading] = useState(false);
+  const [oidcError, setOidcError] = useState('');
+  const [oidcUnavailable, setOidcUnavailable] = useState(false);
+  const [oidcHandoffPending, setOidcHandoffPending] = useState(() => readOidcHandoff() !== '');
+  // The one-time code is captured once per mount so React StrictMode's double
+  // effect run cannot exchange it twice or lose it after the fragment is stripped.
+  const handoffCode = useRef(readOidcHandoff());
+
+  useEffect(() => {
+    const code = handoffCode.current;
+    if (!code) return;
+    handoffCode.current = '';
+    stripOidcHandoff();
+    const exchange = async () => {
+      // P07: drop any token left by the previous session before exchanging the
+      // handoff; a rejected handoff must never leave the revoked JWT behind
+      // (nor let it be sent alongside the exchange).
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      try {
+        const response = (await authApi.oidcHandoff({ code })) as {
+          data?: { access_token?: string };
+        };
+        const accessToken = response?.data?.access_token;
+        if (!accessToken) {
+          throw new Error('登录交接失败');
+        }
+        localStorage.setItem('token', accessToken);
+        await refreshUser();
+        navigate('/', { replace: true });
+      } catch (err) {
+        setOidcError(`企业单点登录失败：${describeApiError(err, '请稍后重试')}`);
+      } finally {
+        setOidcHandoffPending(false);
+      }
+    };
+    void exchange();
+  }, [navigate, refreshUser]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -55,7 +99,6 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      const { authApi } = await import('../api/client');
       const res = (await authApi.mfaVerify({
         pending_token: pendingToken,
         code: mfaCode,
@@ -77,6 +120,29 @@ export default function Login() {
       setError(typeof detail === 'string' ? detail : 'MFA 验证码错误');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleOidcLogin = async () => {
+    setOidcError('');
+    setOidcLoading(true);
+    try {
+      const res = (await authApi.oidcLogin()) as { data?: { auth_url?: string } };
+      const authUrl = res?.data?.auth_url;
+      if (!authUrl || !/^https?:\/\//i.test(authUrl)) {
+        throw new Error('服务端未返回有效的单点登录地址');
+      }
+      window.location.assign(authUrl);
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 501) {
+        setOidcUnavailable(true);
+        setOidcError('企业单点登录未配置，请使用用户名密码登录');
+      } else {
+        setOidcError(`企业单点登录失败：${describeApiError(err, '请稍后重试')}`);
+      }
+    } finally {
+      setOidcLoading(false);
     }
   };
 
@@ -152,16 +218,18 @@ export default function Login() {
               <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700">
                 <button
                   type="button"
-                  className="w-full flex items-center justify-center gap-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 py-2.5 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 active:bg-gray-100 transition-colors font-medium"
+                  onClick={() => void handleOidcLogin()}
+                  disabled={oidcLoading || oidcUnavailable || oidcHandoffPending}
+                  className="w-full flex items-center justify-center gap-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 py-2.5 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 active:bg-gray-100 transition-colors font-medium disabled:opacity-50"
                 >
                   <Globe className="w-4 h-4" />
-                  使用 Microsoft 账号登录
+                  {oidcHandoffPending ? '正在完成企业登录...' : oidcLoading ? '正在跳转...' : '使用企业账号登录（SSO）'}
                 </button>
+                {oidcError && (
+                  <p role="alert" className="mt-2 text-xs text-center text-red-600 dark:text-red-400">{oidcError}</p>
+                )}
                 <p className="text-xs text-center text-gray-400 dark:text-gray-500 mt-2">
-                  Microsoft SSO 即将上线
-                </p>
-                <p className="text-xs text-center text-gray-400 dark:text-gray-500 mt-1">
-                  企业账号登录
+                  企业账号登录由 OIDC 提供方完成认证，状态 Cookie 由服务端以 HttpOnly 下发
                 </p>
               </div>
             </>

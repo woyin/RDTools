@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -33,6 +35,19 @@ var processTemplates = map[string][]processStageTemplate{
 	"hybrid":    {{"阶段需求池", "backlog", "范围和优先级确认", 0}, {"方案设计", "design", "架构与计划评审通过", 0}, {"迭代交付", "development", "", 6}, {"集成验证", "testing", "质量门禁通过", 0}, {"发布运营", "operation", "上线复盘完成", 0}},
 }
 
+// processStageGateRoles names the least role that may clear each built-in
+// stage's gate, matching the migration seeds.
+var processStageGateRoles = map[string]string{
+	"需求分析": "admin", "概要设计": "admin", "编码实现": "member", "系统测试": "admin", "发布上线": "owner",
+	"产品待办": "owner", "Sprint 待办": "admin", "开发中": "member", "评审中": "admin", "完成": "admin",
+	"待处理": "member", "分析中": "member", "测试中": "admin", "可发布": "admin",
+	"阶段需求池": "owner", "方案设计": "admin", "迭代交付": "member", "集成验证": "admin", "发布运营": "owner",
+}
+
+// processStageTemplateFields is the closed set of stage fields stored on a
+// process stage, including the gate role.
+var processStageTemplateFields = []string{"name", "stage_type", "description", "entry_criteria", "exit_criteria", "wip_limit", "sort_order", "gate_role"}
+
 func processTemplateStages(methodology string) []map[string]any {
 	var stages []map[string]any
 	for i, stage := range processTemplates[methodology] {
@@ -42,6 +57,9 @@ func processTemplateStages(methodology string) []map[string]any {
 		}
 		if stage.wip != 0 {
 			data["wip_limit"] = stage.wip
+		}
+		if role, ok := processStageGateRoles[stage.name]; ok {
+			data["gate_role"] = role
 		}
 		stages = append(stages, data)
 	}
@@ -91,6 +109,12 @@ func processStageBody(data map[string]any, create bool) bool {
 	if kind, ok := data["stage_type"].(string); ok && !slices.Contains(processStageTypes, kind) {
 		return false
 	}
+	if value := data["gate_role"]; value != nil {
+		role, ok := value.(string)
+		if !ok || (role != "" && role != "owner" && role != "admin" && role != "member") {
+			return false
+		}
+	}
 	for _, key := range []string{"wip_limit", "sort_order"} {
 		if value := data[key]; value != nil {
 			n, ok := value.(float64)
@@ -123,13 +147,13 @@ func (s *Server) processEndpoint(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	stageFields := []string{"name", "stage_type", "description", "entry_criteria", "exit_criteria", "wip_limit", "sort_order"}
+	stageFields := processStageTemplateFields
 	if id != "" && (stage != "" || r.Method == http.MethodPost) {
 		data = processFields(data, stageFields...)
 	} else {
 		fields := []string{"name", "methodology", "description", "policy"}
 		if id == "" {
-			fields = append(fields, "project_id", "stages")
+			fields = append(fields, "project_id", "stages", "template_id")
 		} else {
 			fields = append(fields, "status")
 		}
@@ -164,19 +188,18 @@ func (s *Server) processList(w http.ResponseWriter, r *http.Request, user store.
 // processCreate validates the process and its stages. Creating from a template also requires project process edit access.
 func (s *Server) processCreate(w http.ResponseWriter, r *http.Request, user store.User, data map[string]any, stageFields []string) {
 	ctx := r.Context()
-	invalid := func() { writeJSON(w, 422, errorBody{Detail: []any{}}) }
 	project, ok := data["project_id"].(string)
 	if !ok || !uuidPattern.MatchString(project) {
 		writeFieldErrors(w, uuidField(bodyLoc("project_id"), project))
 		return
 	}
 	template := strings.HasSuffix(r.URL.Path, "/from-template")
-	if _, ok := data["methodology"]; !ok && !template {
-		data["methodology"] = "scrum"
-	}
-	methodology, ok := data["methodology"].(string)
-	if !ok || !slices.Contains(processMethodologies, methodology) || !processStringFields(data, "name", "description", "policy") {
-		invalid()
+	templateID, _ := data["template_id"].(string)
+	if templateID != "" {
+		if !processTemplateSelection(w, data, templateID) {
+			return
+		}
+	} else if !processMethodologySelection(w, data, template) {
 		return
 	}
 	var stages []map[string]any
@@ -185,32 +208,16 @@ func (s *Server) processCreate(w http.ResponseWriter, r *http.Request, user stor
 			s.writeWorkItemError(w, err)
 			return
 		}
-		name, _ := data["name"].(string)
-		if name == "" {
-			name = methodology + " 研发流程"
-		}
-		data = map[string]any{"project_id": project, "methodology": methodology, "name": name, "status": "active", "description": "基于内置模板生成的研发流程"}
-		stages = processTemplateStages(methodology)
-	} else {
-		if data["name"] == nil {
-			writeFieldErrors(w, missingField("body", "name"))
+		var ready bool
+		data, stages, ready = s.processFromTemplatePayload(ctx, w, project, templateID, data)
+		if !ready {
 			return
 		}
-		data["status"] = "draft"
-		if raw, exists := data["stages"]; exists {
-			entries, ok := raw.([]any)
-			if !ok {
-				invalid()
-				return
-			}
-			for _, entry := range entries {
-				stage, ok := entry.(map[string]any)
-				if !ok || !processStageBody(stage, true) {
-					invalid()
-					return
-				}
-				stages = append(stages, processFields(stage, stageFields...))
-			}
+	} else {
+		var ready bool
+		data, stages, ready = processInlinePayload(w, data, stageFields)
+		if !ready {
+			return
 		}
 	}
 	result, err := s.store.CreateProcess(ctx, data, stages)
@@ -219,6 +226,94 @@ func (s *Server) processCreate(w http.ResponseWriter, r *http.Request, user stor
 		return
 	}
 	writeJSON(w, 201, result)
+}
+
+// processTemplateSelection validates the template_id path: it is exclusive with
+// methodology, must be a UUID, and only allows string optional fields.
+func processTemplateSelection(w http.ResponseWriter, data map[string]any, templateID string) bool {
+	if _, hasMethodology := data["methodology"]; hasMethodology {
+		writeFieldErrors(w, invalidValue(bodyLoc("template_id"), nil, "template_id 与 methodology 只能二选一"))
+		return false
+	}
+	if !uuidPattern.MatchString(templateID) {
+		writeFieldErrors(w, uuidField(bodyLoc("template_id"), templateID))
+		return false
+	}
+	if !processStringFields(data, "name", "description", "policy") {
+		writeJSON(w, 422, errorBody{Detail: []any{}})
+		return false
+	}
+	return true
+}
+
+// processMethodologySelection validates the built-in methodology path and
+// defaults the methodology when it is omitted on a plain process create.
+func processMethodologySelection(w http.ResponseWriter, data map[string]any, template bool) bool {
+	if _, ok := data["methodology"]; !ok && !template {
+		data["methodology"] = "scrum"
+	}
+	methodology, ok := data["methodology"].(string)
+	if !ok || !slices.Contains(processMethodologies, methodology) || !processStringFields(data, "name", "description", "policy") {
+		writeJSON(w, 422, errorBody{Detail: []any{}})
+		return false
+	}
+	return true
+}
+
+// processFromTemplatePayload builds the process row and stages from either an
+// enterprise process template or a built-in methodology template.
+func (s *Server) processFromTemplatePayload(ctx context.Context, w http.ResponseWriter, project, templateID string, data map[string]any) (map[string]any, []map[string]any, bool) {
+	name, _ := data["name"].(string)
+	if templateID == "" {
+		methodology, _ := data["methodology"].(string)
+		if name == "" {
+			name = methodology + " 研发流程"
+		}
+		return map[string]any{"project_id": project, "methodology": methodology, "name": name, "status": "active", "description": "基于内置模板生成的研发流程"}, processTemplateStages(methodology), true
+	}
+	record, err := s.store.LoadProcessTemplate(ctx, templateID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && !record.IsActive) {
+		writeFieldErrors(w, invalidValue(bodyLoc("template_id"), nil, "流程模板不存在或已停用"))
+		return nil, nil, false
+	}
+	if err != nil {
+		s.writeWorkItemError(w, err)
+		return nil, nil, false
+	}
+	if name == "" {
+		name = record.Name
+	}
+	description := record.Description
+	if description == "" {
+		description = "基于流程模板生成的研发流程"
+	}
+	return map[string]any{"project_id": project, "methodology": record.Methodology, "name": name, "status": "active", "description": description, "policy": "{\"process_template_id\":\"" + record.ID + "\"}"}, record.Stages, true
+}
+
+// processInlinePayload validates a hand-written process and its stages.
+func processInlinePayload(w http.ResponseWriter, data map[string]any, stageFields []string) (map[string]any, []map[string]any, bool) {
+	if data["name"] == nil {
+		writeFieldErrors(w, missingField("body", "name"))
+		return nil, nil, false
+	}
+	data["status"] = "draft"
+	var stages []map[string]any
+	if raw, exists := data["stages"]; exists {
+		entries, ok := raw.([]any)
+		if !ok {
+			writeJSON(w, 422, errorBody{Detail: []any{}})
+			return nil, nil, false
+		}
+		for _, entry := range entries {
+			stage, ok := entry.(map[string]any)
+			if !ok || !processStageBody(stage, true) {
+				writeJSON(w, 422, errorBody{Detail: []any{}})
+				return nil, nil, false
+			}
+			stages = append(stages, processFields(stage, stageFields...))
+		}
+	}
+	return data, stages, true
 }
 
 // processDispatch routes validated process requests to collection, detail, or stage operations.

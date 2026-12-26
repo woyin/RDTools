@@ -579,7 +579,7 @@ func (s *Store) MoveCard(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := s.transitionWorkItemTx(ctx, tx, p.UserID, p.IsAdmin, workItemID, targets[0], nil, "kanban"); err != nil {
-		return "", "", err
+		return "", "", s.finishRejection(ctx, tx, err)
 	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column,

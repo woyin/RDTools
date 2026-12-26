@@ -18,7 +18,7 @@ var (
 	ErrUnsupported = errors.New("unsupported execution task")
 )
 
-const supportedSQL = `j.action='scheduled_task' AND j.lineage_status='system' AND j.agent_run_id IS NULL AND j.coding_run_id IS NULL AND j.payload->>'kind' IN ('daily_snapshot','ai_health','workspace_sweep','ai_automation')`
+const supportedSQL = `j.action='scheduled_task' AND j.lineage_status='system' AND j.agent_run_id IS NULL AND j.coding_run_id IS NULL AND j.payload->>'kind' IN ('daily_snapshot','ai_health','workspace_sweep','ai_automation','anomaly_scan')`
 
 // Lease identifies a job claim by job ID, token, and owner.
 type Lease struct{ JobID, Token, Owner string }
@@ -33,7 +33,7 @@ type Job struct {
 
 // SupportedKinds returns the scheduled job kinds handled by the worker.
 func SupportedKinds() []string {
-	return []string{scheduler.DailySnapshot, scheduler.AIHealth, scheduler.WorkspaceSweep, scheduler.AIAutomation}
+	return []string{scheduler.DailySnapshot, scheduler.AIHealth, scheduler.WorkspaceSweep, scheduler.AIAutomation, scheduler.AnomalyScan}
 }
 func audit(ctx context.Context, tx pgx.Tx, id, action string, details any) error {
 	raw, e := json.Marshal(details)

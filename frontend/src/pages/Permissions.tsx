@@ -37,6 +37,7 @@ const roleLabels: Record<string, string> = {
 };
 
 const resourceLabels: Record<string, string> = {
+  projects: '项目',
   requirements: '需求',
   processes: '流程',
   issues: 'Issue',
@@ -45,7 +46,22 @@ const resourceLabels: Record<string, string> = {
   approvals: '审批',
   analytics: '洞察',
   settings: '设置',
+  attachments: '附件',
+  integrations: '集成',
+  work_items: '工作项',
+  sprints: '迭代',
+  comments: '评论',
+  interactions: '互动',
+  dashboards: '仪表盘',
+  repositories: '代码仓库',
+  code_agent: '编码代理',
+  process_templates: '企业流程模板',
+  team_norms: '团队规范',
+  ai_finops: 'AI 财务（显式授权）',
 };
+
+// 显式授权资源：默认矩阵不授予任何人（包括项目负责人），需逐项显式开启。
+const explicitResources = new Set(['ai_finops']);
 
 const actionLabels: Record<string, string> = {
   view: '查看',
@@ -141,13 +157,15 @@ export default function Permissions() {
       } else {
         await permissionsApi.update(permission.id, { allowed: nextAllowed });
       }
-    } catch {
+      setError(null);
+    } catch (reason) {
       setMatrix((current) => (current ? {
         ...current,
         permissions: (current.permissions || []).map((item) => (
           item.id === permission.id ? { ...item, allowed: permission.allowed } : item
         )),
       } : current));
+      setError(`权限保存失败：${requestError(reason)}`);
     } finally {
       setSavingKey('');
     }
@@ -158,7 +176,7 @@ export default function Permissions() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-gray-800">权限矩阵</h1>
-          <p className="text-sm text-gray-500 mt-1">按项目配置角色对研发流程资源的查看、创建、编辑、删除、审批和管理权限</p>
+          <p className="text-sm text-gray-500 mt-1">按项目配置角色对研发流程资源的查看、创建、编辑、删除、审批和管理权限；<a href="/audit-logs?action=permission.update" className="text-indigo-600 hover:text-indigo-700">查看权限变更审计</a></p>
         </div>
         <select
           value={selectedProjectId || ''}
@@ -189,6 +207,13 @@ export default function Permissions() {
 
       {!error && !projectsLoading && projects.length > 0 && !matrix ? (
         <p className="text-sm text-gray-500">加载中…</p>
+      ) : null}
+
+      {matrix && (matrix.resources || []).some((resource) => explicitResources.has(resource)) ? (
+        <div role="note" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <p className="font-medium">ai_finops 为显式授权资源</p>
+          <p className="mt-1">默认矩阵不授予任何人（包括项目负责人），必须在此逐项开启对应角色的查看/编辑等权限；平台管理员始终可访问。权限变更会写入审计日志（permission.update）。</p>
+        </div>
       ) : null}
 
       {matrix ? (
@@ -225,7 +250,14 @@ export default function Permissions() {
                   <tr key={`${resource}-${action}`} className="hover:bg-gray-50">
                     <td className="sticky left-0 bg-white px-4 py-3">
                       <div className="font-medium text-gray-800">
-                        {actionIndex === 0 ? resourceLabels[resource] || resource : ''}
+                        {actionIndex === 0 ? (
+                          <>
+                            {resourceLabels[resource] || resource}
+                            {explicitResources.has(resource) ? (
+                              <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700">显式授权</span>
+                            ) : null}
+                          </>
+                        ) : ''}
                       </div>
                       <div className="text-xs text-gray-400">{actionLabels[action] || action}</div>
                     </td>

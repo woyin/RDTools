@@ -98,7 +98,7 @@ func (s *Store) DeleteProcess(ctx context.Context, id string) error {
 }
 
 func insertProcessStage(ctx context.Context, q Querier, process string, data map[string]any) (json.RawMessage, error) {
-	return processRow(q.QueryRow(ctx, `WITH u AS (INSERT INTO process_stages (id,process_id,name,stage_type,description,entry_criteria,exit_criteria,wip_limit,sort_order) SELECT gen_random_uuid(),p.id,v.name,v.stage_type,v.description,v.entry_criteria,v.exit_criteria,v.wip_limit,v.sort_order FROM development_processes p CROSS JOIN jsonb_populate_record(NULL::process_stages,$2::jsonb) v WHERE p.id=$1::uuid RETURNING *) SELECT row_to_json(u) FROM u`, process, data), processMissing)
+	return processRow(q.QueryRow(ctx, `WITH u AS (INSERT INTO process_stages (id,process_id,name,stage_type,description,entry_criteria,exit_criteria,wip_limit,sort_order,gate_role) SELECT gen_random_uuid(),p.id,v.name,v.stage_type,v.description,v.entry_criteria,v.exit_criteria,v.wip_limit,v.sort_order,v.gate_role FROM development_processes p CROSS JOIN jsonb_populate_record(NULL::process_stages,$2::jsonb) v WHERE p.id=$1::uuid RETURNING *) SELECT row_to_json(u) FROM u`, process, data), processMissing)
 }
 
 // CreateProcessStage inserts a stage under a process in a single statement. An
@@ -110,7 +110,7 @@ func (s *Store) CreateProcessStage(ctx context.Context, process string, data map
 // UpdateProcessStage patches a stage of the given process in a single
 // statement. updated_at moves only when a value changes.
 func (s *Store) UpdateProcessStage(ctx context.Context, process, id string, data map[string]any) (json.RawMessage, error) {
-	return processRow(s.pool.QueryRow(ctx, `WITH u AS (UPDATE process_stages s SET (name,stage_type,description,entry_criteria,exit_criteria,wip_limit,sort_order,updated_at) = (SELECT v.name,v.stage_type,v.description,v.entry_criteria,v.exit_criteria,v.wip_limit,v.sort_order,CASE WHEN v IS DISTINCT FROM s THEN now() ELSE s.updated_at END FROM jsonb_populate_record(s,$3::jsonb) v) WHERE s.process_id=$1::uuid AND s.id=$2::uuid RETURNING *) SELECT row_to_json(u) FROM u`, process, id, data), processStageMissing)
+	return processRow(s.pool.QueryRow(ctx, `WITH u AS (UPDATE process_stages s SET (name,stage_type,description,entry_criteria,exit_criteria,wip_limit,sort_order,gate_role,updated_at) = (SELECT v.name,v.stage_type,v.description,v.entry_criteria,v.exit_criteria,v.wip_limit,v.sort_order,v.gate_role,CASE WHEN v IS DISTINCT FROM s THEN now() ELSE s.updated_at END FROM jsonb_populate_record(s,$3::jsonb) v) WHERE s.process_id=$1::uuid AND s.id=$2::uuid RETURNING *) SELECT row_to_json(u) FROM u`, process, id, data), processStageMissing)
 }
 
 // DeleteProcessStage deletes one stage of a process. It returns a not-found

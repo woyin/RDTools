@@ -61,17 +61,29 @@ test('a remote edit lands on another user’s board within 3 seconds', async ({ 
   // B opens the board first — this subscribes to the project stream.
   const contextB = await browser.newContext();
   const pageB = await contextB.newPage();
-  await pageB.goto('/');
-  await pageB.evaluate((t) => localStorage.setItem('token', t), bToken);
+  await pageB.addInitScript((t) => localStorage.setItem('token', t), bToken);
   await pageB.goto(`/projects/${project.key}/board`);
   await expect(pageB.getByTestId('board-mode-backlog')).toBeVisible();
   await expect(pageB.getByTestId(`board-card-${itemKey}`)).toBeVisible({ timeout: 15_000 });
 
+  await api('POST', '/api/v1/kanban/boards', {
+    name: `组合列 ${suffix}`, project_id: project.id,
+    columns: [{ name: '待处理', status_key: 'todo', statuses: ['needs_triage','needs_review'] }],
+  });
+  const lean = await contextB.newPage();
+  // Enable only this optional navigation entry for B's second tab.
+  await lean.route(/\/api\/v1\/features\/?$/, async route => {
+    const response = await route.fetch();
+    await route.fulfill({response,json:{...await response.json(),lean_kanban:true}});
+  });
+  await lean.goto('/lean-kanban');
+  await lean.getByRole('combobox', { name: '精益看板项目' }).selectOption(project.id, {timeout:10000});
+  await expect(lean.getByText(item.title,{exact:true})).toBeVisible();
+
   // A edits the item title on the detail page (save fires on blur).
   const contextA = await browser.newContext();
   const pageA = await contextA.newPage();
-  await pageA.goto('/');
-  await pageA.evaluate((t) => localStorage.setItem('token', t), token);
+  await pageA.addInitScript((t) => localStorage.setItem('token', t), token);
   await pageA.goto(`/browse/${itemKey}`);
   await expect(pageA.getByTestId('detail-title-input')).toBeVisible({ timeout: 15_000 });
   const newTitle = `实时改题 ${suffix}`;
@@ -84,6 +96,7 @@ test('a remote edit lands on another user’s board within 3 seconds', async ({ 
     timeout: 3_000,
   });
 
+  await expect(lean.getByText(newTitle, {exact:true})).toBeVisible({timeout:3000});
   await contextA.close();
   await contextB.close();
 });

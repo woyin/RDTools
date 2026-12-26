@@ -17,6 +17,44 @@ func (s *Server) RegisterProjectTemplatesRoutes(mux *http.ServeMux) {
 	for _, method := range []string{"GET", "PUT", "DELETE"} {
 		mux.HandleFunc(method+" "+base+"/{template_id}", s.projectTemplate)
 	}
+	mux.HandleFunc("POST /api/v1/projects/preview-template", s.previewProjectTemplate)
+}
+
+// previewProjectTemplate returns what a project template would create without
+// writing anything. It only requires an authenticated user.
+func (s *Server) previewProjectTemplate(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.projectCRUDUser(w, r); !ok {
+		return
+	}
+	raw, ok := projectCRUDObject(w, r)
+	if !ok {
+		return
+	}
+	value, exists := raw["template_id"]
+	if !exists {
+		writeFieldErrors(w, missingField("body", "template_id"))
+		return
+	}
+	var text string
+	if isNull(value) || json.Unmarshal(value, &text) != nil {
+		writeFieldErrors(w, fieldError{Type: "string_type", Loc: bodyLoc("template_id"), Msg: "Input should be a valid string"})
+		return
+	}
+	id, ok := projectCRUDUUID(text)
+	if !ok {
+		writeFieldErrors(w, uuidField(bodyLoc("template_id"), text))
+		return
+	}
+	result, err := s.store.PreviewProjectTemplate(r.Context(), id)
+	if errors.Is(err, store.ErrTemplateUnavailable) {
+		writeFieldErrors(w, invalidValue(bodyLoc("template_id"), nil, "项目模板不存在或已停用"))
+		return
+	}
+	if err != nil {
+		s.projectCRUDError(w, err)
+		return
+	}
+	writeJSON(w, 200, result)
 }
 
 func (s *Server) listProjectTemplates(w http.ResponseWriter, r *http.Request) {

@@ -7,9 +7,9 @@ All workflows live in `.github/workflows/`. This page is the map for reading a r
 
 | Workflow | Runs | Purpose |
 |---|---|---|
-| `CI` | every pull request, every push to `master` | build, vet, static gates, tests with real PostgreSQL and Redis, browser E2E |
+| `CI` | every pull request, every push to `master`, by hand (`workflow_dispatch` on any ref) | build, vet, static gates, tests with real PostgreSQL and Redis, Docker sandbox integration, browser E2E |
 | `Container image` | after a green `CI` on `master`, on `v*` tags, by hand | build the image, boot it with the root `compose.yaml`, publish to GHCR |
-| `CD` | after `CI` on `master`, by hand | wait for the image of that commit, call the deploy webhook, check readiness |
+| `CD` | called by `Container image` after publication for green default-branch CI, or by hand | verify the image tag for the supplied commit, call the deploy webhook, check readiness |
 | `Merge when green` | `/merge` comment by the owner | merge a pull request only after every check passed |
 | Dependabot | weekly | pull requests for GitHub Actions and npm dependencies |
 
@@ -20,9 +20,71 @@ All workflows live in `.github/workflows/`. This page is the map for reading a r
 | Detect changed areas | which jobs a pull request can skip |
 | Go build, vet and static gates | the code passes `go vet`, `cmd/codecheck`, the route contract; builds the race-instrumented test binaries for the shared cache |
 | Go tests (api-1, api-2, data, store, rest) | every package against PostgreSQL and Redis, with `-race` |
-| Frontend gates | generated API types are current, typecheck, lint, unit tests, production build |
-| Browser E2E (1/3, 2/3, 3/3) | the complete Playwright suite against a real backend, split by measured duration |
-| Delivery image | the image builds, has no Python, boots as a stack (pull requests only) |
+| Frontend gates | generated API types are current, typecheck, lint, production build |
+| Frontend tests (1/2, 2/2) | Vitest runs the entire suite in two parallel shards alongside the frontend gates |
+| Docker sandbox integration | the real Docker sandbox tests (`-tags sandboxdocker`, so the Go shards never compile them) run against the offline stub image: local unix Docker socket, synthetic temp repository, no database, no secrets, `--network none` inside the container, nothing published |
+| Browser E2E (1/3, 2/3, 3/3) | the complete Playwright suite against a real backend, split by measured duration; the job sets `E2E_OIDC_IDP=1` and guarantees `psql` before starting, then shard 1 asserts the pilot spec ran without skips (see below) |
+| Delivery image | the image builds, has no Python, boots as a stack (pull requests and manual runs only; never on a push) |
+
+### Browser E2E prerequisites and the no-skip assertion
+
+The pilot spec `frontend/e2e/pilot-p06-p07.spec.ts` needs two fixtures: the
+loopback OIDC IdP (`E2E_OIDC_IDP=1`) and a way to seed its local account
+(`psql` on `PATH` or `E2E_PG_CONTAINER`). In CI a missing prerequisite is a
+failure, not a skip: `requireFixture()` throws when `CI` is set, while a local
+run without `CI` still skips. The `e2e` job asserts both up front and shard 1
+parses the Playwright JSON report to require exactly three pilot tests whose
+last result is `passed` and none `skipped`; the list/json/html reporters and
+the `frontend/playwright-report/` diagnostic artifact feed that check.
+
+Keep the `psql` probe independent of the `synchronous_commit` server setting:
+`synchronous_commit` is a server GUC that pgx accepts but libpq/psql rejects in
+a URI query (`invalid URI query parameter: "synchronous_commit"`). Strip it or
+pass it as an option instead of embedding it in the connection URI:
+
+```bash
+psql "${E2E_DATABASE_URL%%&*}" -v ON_ERROR_STOP=1 -tAc 'select 1'
+# or keep the setting without putting it in the URI:
+url="${E2E_DATABASE_URL%%&*}"
+PGOPTIONS='-c synchronous_commit=off' psql "$url" -v ON_ERROR_STOP=1 -tAc 'select 1'
+```
+
+The `sandbox-docker` job is self-contained and needs no credentials; replay it
+locally with the same commands:
+
+```bash
+docker pull node:22-bookworm-slim
+docker build --network=none -t rdtools-sandbox-stub:local deploy/sandbox
+cd backend-go && SANDBOX_TEST_IMAGE=rdtools-sandbox-stub:local \
+  go test -tags sandboxdocker -count=1 -v ./internal/execution
+go vet -tags sandboxdocker ./internal/execution
+```
+
+### Running CI on a private branch
+
+A private repository has no branch protection, so verify a branch by hand
+without touching `master` or publishing anything. Push only the commit you want
+to test, dispatch `ci.yml` against that branch, and watch the single run:
+
+```bash
+branch="pilot-ci-$(git rev-parse --short HEAD)"
+git push origin "HEAD:refs/heads/$branch"
+gh workflow run ci.yml --repo woyin/RDTools --ref "$branch"
+run_id="$(gh run list --repo woyin/RDTools --branch "$branch" --limit 1 --json databaseId --jq '.[0].databaseId')"
+gh run watch "$run_id" --repo woyin/RDTools --exit-status
+gh run view "$run_id" --repo woyin/RDTools --json headSha,headBranch,event,conclusion
+```
+
+Why a non-default branch cannot publish: `ci.yml` declares `permissions:
+contents: read`, references no `secrets.`, and its `image` job builds with
+`load: true` and never pushes; `container-images.yml` reaches `workflow_run`
+only for `branches: [main, master]` and otherwise runs on `v*` tags or manual
+dispatch; `cd.yml` runs only by manual dispatch or `workflow_call`. Keep the
+branch until the run is read, then delete it if it is no longer needed.
+
+For a PR adding or modifying at most 20 standalone `frontend/src/__tests__/**/*.test.*` files only, one Vitest job runs those files. Type checking, linting, API verification and the frontend build still run. The image and browser jobs skip this case. Renames, deletions, helpers and mixed source changes keep the normal matrix. A mismatch with the event's base or head SHA triggers all checks. Run `node .github/scripts/test-impact.mjs` from the repository root with Bash and jq to replay the classifier offline.
+
+PRs limited to `README.md` and Markdown under `docs/` run only change detection. Both sides of renames count. Incomplete file lists trigger the full suite.
 
 On a pull request that changes only `frontend/` (outside `frontend/e2e/`) the Go jobs are
 skipped; one that changes only `backend-go/` (outside `internal/api/openapi.json`) skips the
@@ -35,11 +97,12 @@ changes, which skip the whole workflow.
 |---|---|---|
 | `node_modules` | lock file and Node version | `npm ci` |
 | Chromium | lock file | a browser download |
-| Go build cache | `go.mod`, `go.sum`, calendar week | the static job rebuilds the test binaries; the other jobs fall back to an older week |
+| Go modules and build artifacts | OS, architecture, Go toolchain, dependency files and UTC week | restore a compatible earlier cache, then populate missing entries in the static job |
+| TypeScript and ESLint | OS, architecture, Node, package/config files and source content | restore the previous compatible snapshot and recheck changed files |
 
-The Go cache changes key whenever `go.mod` changes, so the first run after a dependency
-upgrade is cold: about 3m20s and 26 job minutes, against about 2m10s and 16 job minutes
-when warm. A single slow hosted runner can add several minutes to any run.
+`Warm build caches` runs Mondays at 00:17 UTC or by manual dispatch. It prepares Go modules, normal and race builds, frontend dependencies, Chromium and incremental checks. It has no deployment trigger. Hosted VMs are ephemeral. Cache availability depends on GitHub retention and branch visibility. Shards restore the Go cache read-only. The static job always builds the current source, including on an exact hit.
+
+For a three-trial hosted comparison, enable `benchmark` on the manual run and inspect the job summary. Locally, install frontend dependencies and download Go modules first, then run `node .github/scripts/bench-incremental.mjs` from the repository root. Each invocation copies the source into a temporary directory and measures fresh compiler caches, an unchanged rerun, then edits to the RQL lexer and API error helper. Durations in milliseconds exclude runner startup, dependency installation, cache transfer, tests and deployment.
 
 ## Merging
 
@@ -58,7 +121,10 @@ a successful `CI` run; `git config core.hooksPath .githooks` enables it.
 | Symptom | Look at |
 |---|---|
 | A Go test job failed | the step prints every failed test with its output; `go-tests-<shard>` holds the JSON events |
+| `Docker sandbox integration` failed | the stub image build or `go test -tags sandboxdocker ./internal/execution`; the container runs `--network none` and asserts no `docker.sock`/`--privileged`/`--cap-add`/`--mount` |
 | A browser shard failed | the `browser-diagnostics-<shard>` artifact (trace, screenshot, report) |
+| Browser shard fails at the `psql` probe | `invalid URI query parameter: "synchronous_commit"` means the probe passed a server GUC in the URI; strip it or use `PGOPTIONS` as above |
+| `Assert the pilot OIDC/psql spec ran without skips` failed | read its printed problems: wrong test count, a non-`passed` last result, or a skipped test means a fixture prerequisite was missing, not that the suite passed |
 | `Container image` skipped | the `CI` run of that commit did not succeed |
 | `CD` failed while waiting | the `sha-<commit>` tag is missing; read the `Container image` run of the same commit |
 | `/merge` did nothing | the comment must be exactly `/merge`, by the repository owner, on an open pull request |

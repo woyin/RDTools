@@ -120,6 +120,9 @@ func (s *Store) MetricTimeStats(ctx context.Context, p authz.Principal, id, kind
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err
 	}
+	if err := s.ensureOrgProject(ctx, p, id); err != nil {
+		return nil, err
+	}
 	rows, err := s.pool.Query(ctx, `SELECT id::text,type,created_at,updated_at FROM work_items WHERE project_id=$1::uuid AND status IN('done','closed') AND updated_at >= $2 ORDER BY updated_at`, id, time.Now().AddDate(0, 0, -days))
 	if err != nil {
 		return nil, err
@@ -196,6 +199,9 @@ func (s *Store) MetricThroughput(ctx context.Context, p authz.Principal, id stri
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err
 	}
+	if err := s.ensureOrgProject(ctx, p, id); err != nil {
+		return nil, err
+	}
 	cutoff := time.Now().AddDate(0, 0, -days)
 	rows, err := s.pool.Query(ctx, `SELECT type,updated_at FROM work_items WHERE project_id=$1::uuid AND status IN('done','closed') AND updated_at >= $2 ORDER BY updated_at`, id, cutoff)
 	if err != nil {
@@ -247,6 +253,9 @@ func (s *Store) MetricWIP(ctx context.Context, p authz.Principal, id string) (ma
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err
 	}
+	if err := s.ensureOrgProject(ctx, p, id); err != nil {
+		return nil, err
+	}
 	rows, err := s.pool.Query(ctx, `SELECT status,count(*) FROM work_items WHERE project_id=$1::uuid GROUP BY status`, id)
 	if err != nil {
 		return nil, err
@@ -271,6 +280,9 @@ func (s *Store) MetricWIP(ctx context.Context, p authz.Principal, id string) (ma
 // MetricBottlenecks summarizes where work accumulates in the project's flow.
 func (s *Store) MetricBottlenecks(ctx context.Context, p authz.Principal, id string) (map[string]any, error) {
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
+		return nil, err
+	}
+	if err := s.ensureOrgProject(ctx, p, id); err != nil {
 		return nil, err
 	}
 	now := time.Now()

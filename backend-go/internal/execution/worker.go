@@ -34,7 +34,7 @@ func (o Options) validate() error {
 		return errors.New("invalid worker options")
 	}
 	for key, handler := range o.Handlers {
-		if handler == nil || key.Action == "" || (key.Action == "scheduled_task" && (key.Kind == "" || key.Kind == scheduler.DailySnapshot || key.Kind == scheduler.AIHealth || key.Kind == scheduler.WorkspaceSweep || key.Kind == scheduler.AIAutomation)) || (key.Action != "scheduled_task" && key.Kind != "") {
+		if handler == nil || key.Action == "" || (key.Action == "scheduled_task" && (key.Kind == "" || key.Kind == scheduler.DailySnapshot || key.Kind == scheduler.AIHealth || key.Kind == scheduler.WorkspaceSweep || key.Kind == scheduler.AIAutomation || key.Kind == scheduler.AnomalyScan)) || (key.Action != "scheduled_task" && key.Kind != "") {
 			return errors.New("invalid or reserved job handler")
 		}
 	}
@@ -210,6 +210,23 @@ func (w *Worker) Execute(ctx context.Context, job Job) error {
 	}
 	return fmt.Errorf("job %s: %s", job.ID, code)
 }
+
+// terminalStatus reports whether a job has committed a terminal state.
+func terminalStatus(status string) bool {
+	return status == "succeeded" || status == "failed" || status == "cancelled"
+}
+
+// ownedStatus reads the job status for the exact lease owner and token.
+// A missing row means the lease was reclaimed or reassigned and is a real loss.
+func (w *Worker) ownedStatus(ctx context.Context, l Lease) (string, error) {
+	var status string
+	e := w.Pool.QueryRow(ctx, `SELECT status FROM execution_jobs WHERE id=$1::uuid AND lease_token=$2::uuid AND lease_owner=$3`, l.JobID, l.Token, l.Owner).Scan(&status)
+	if e == pgx.ErrNoRows {
+		return "", ErrLease
+	}
+	return status, e
+}
+
 func (w *Worker) monitor(ctx context.Context, l Lease, cancel context.CancelFunc) error {
 	heartbeat := time.NewTicker(w.Options.LeaseDuration / 3)
 	defer heartbeat.Stop()
@@ -221,16 +238,24 @@ func (w *Worker) monitor(ctx context.Context, l Lease, cancel context.CancelFunc
 			return ctx.Err()
 		case <-heartbeat.C:
 			ok, e := Heartbeat(ctx, w.Pool, l, w.Options.LeaseDuration)
-			if e != nil || !ok {
+			if e != nil {
 				cancel()
-				if e != nil {
-					return e
+				return e
+			}
+			if !ok {
+				// A handler may commit the terminal outcome for this lease before
+				// stopMonitor runs. That is normal completion, not lease loss.
+				status, se := w.ownedStatus(ctx, l)
+				if se == nil && terminalStatus(status) {
+					return nil
 				}
+				cancel()
 				return ErrLease
 			}
 		case <-watch.C:
 			var cancelled, live bool
-			e := w.Pool.QueryRow(ctx, `SELECT cancel_requested,status IN('leased','running') AND lease_expires_at>clock_timestamp() FROM execution_jobs WHERE id=$1::uuid AND lease_token=$2::uuid AND lease_owner=$3`, l.JobID, l.Token, l.Owner).Scan(&cancelled, &live)
+			var status string
+			e := w.Pool.QueryRow(ctx, `SELECT cancel_requested,status,status IN('leased','running') AND lease_expires_at>clock_timestamp() FROM execution_jobs WHERE id=$1::uuid AND lease_token=$2::uuid AND lease_owner=$3`, l.JobID, l.Token, l.Owner).Scan(&cancelled, &status, &live)
 			if e == pgx.ErrNoRows {
 				cancel()
 				return ErrLease
@@ -238,6 +263,11 @@ func (w *Worker) monitor(ctx context.Context, l Lease, cancel context.CancelFunc
 			if e != nil {
 				cancel()
 				return e
+			}
+			if terminalStatus(status) {
+				// The handler already committed the outcome under this lease;
+				// stop watching without cancelling the task context.
+				return nil
 			}
 			if !live {
 				cancel()
@@ -304,6 +334,8 @@ func (w *Worker) executeTx(ctx context.Context, j Job) error {
 		o := w.Options.Maintenance
 		o.DeletionJobID = j.ID
 		_, e = w.Store.SweepWorkspacesTx(ctx, tx, j.ProjectID, o)
+	case scheduler.AnomalyScan:
+		_, e = w.Store.ScanProjectAnomaliesTx(ctx, tx, j.ProjectID)
 	default:
 		return ErrUnsupported
 	}

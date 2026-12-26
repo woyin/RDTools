@@ -128,11 +128,14 @@ jobs:
           fi
 
           dispatch container-images.yml "Container image" -f commit="$sha" || exit 1
-          dispatch cd.yml CD -f commit="$sha" || exit 1
           image="$(run_of "Container image")"
+          if ! watch "$image"; then
+            gh pr comment "$PR" --body "Image publication failed for $short: $(link "$image"). CD was not started."
+            exit 1
+          fi
+          dispatch cd.yml CD -f commit="$sha" || exit 1
           cd="$(run_of CD)"
           failed=""
-          watch "$image" || failed="$failed [Container image]($(link "$image")) failed"
           watch "$cd" || failed="$failed [CD]($(link "$cd")) failed"
           if [ -n "$failed" ]; then
             gh pr comment "$PR" --body "Merged and [CI]($(link "$ci")) passed, but the pipeline of the default branch did not finish: $failed"

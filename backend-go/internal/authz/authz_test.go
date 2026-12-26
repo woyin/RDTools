@@ -50,6 +50,13 @@ type fakeQuerier struct {
 	members    map[string]string
 	overrides  map[string]bool
 	noProjects bool
+	// organizations maps a user id onto the organization it belongs to.
+	organizations map[string]string
+	// organizationModes maps a user id onto its organization's isolation mode;
+	// an empty entry means strict.
+	organizationModes map[string]string
+	// strictOrganizations reports whether any organization uses strict mode.
+	strictOrganizations bool
 }
 
 func (q fakeQuerier) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
@@ -66,6 +73,18 @@ func (q fakeQuerier) QueryRow(_ context.Context, sql string, args ...any) pgx.Ro
 			return fakeRow{err: pgx.ErrNoRows}
 		}
 		return fakeRow{values: []any{role}}
+	case strings.Contains(sql, "JOIN organizations o ON o.id = u.organization_id"):
+		org, ok := q.organizations[asString(args[0])]
+		if !ok {
+			return fakeRow{err: pgx.ErrNoRows}
+		}
+		mode := q.organizationModes[asString(args[0])]
+		if mode == "" {
+			mode = "strict"
+		}
+		return fakeRow{values: []any{org, mode}}
+	case strings.Contains(sql, "EXISTS(SELECT 1 FROM organizations"):
+		return fakeRow{values: []any{q.strictOrganizations}}
 	case strings.Contains(sql, "FROM role_permissions"):
 		key := asString(args[1]) + "|" + asString(args[2]) + "|" + asString(args[3])
 		allowed, ok := q.overrides[key]
@@ -99,9 +118,31 @@ func TestDefaultMatrixMatchesThePythonTable(t *testing.T) {
 	}
 	for _, resource := range Resources {
 		for _, action := range Actions {
+			if IsExplicitOnly(resource) {
+				// Explicit-only resources grant nobody by default, owners included.
+				for _, role := range Roles {
+					if allowed[role+"|"+resource+"|"+action] {
+						t.Fatalf("explicit-only resource granted by default: %s %s %s", role, resource, action)
+					}
+				}
+				continue
+			}
 			if !allowed["owner|"+resource+"|"+action] {
 				t.Fatalf("owner must always be allowed: %s %s", resource, action)
 			}
+		}
+	}
+	for _, resource := range []string{ResourceProcessTemplates, ResourceTeamNorms} {
+		if !allowed["owner|"+resource+"|"+ActionDelete] || !allowed["admin|"+resource+"|"+ActionDelete] {
+			t.Fatalf("owner and admin must write %s", resource)
+		}
+		for _, action := range []string{ActionCreate, ActionEdit, ActionDelete, ActionAdminister} {
+			if allowed["member|"+resource+"|"+action] || allowed["viewer|"+resource+"|"+action] {
+				t.Fatalf("member and viewer may not %s %s", action, resource)
+			}
+		}
+		if !allowed["member|"+resource+"|"+ActionView] || !allowed["viewer|"+resource+"|"+ActionView] {
+			t.Fatalf("member and viewer must read %s", resource)
 		}
 	}
 	if allowed["admin|settings|administer"] {
@@ -138,7 +179,7 @@ func TestValidResourceAndAction(t *testing.T) {
 	if !ValidAction(ActionApprove) || ValidAction("approve_all") {
 		t.Fatal("action validation must follow the enum")
 	}
-	if len(Resources) != 18 || len(Actions) != 6 || len(Roles) != 4 {
+	if len(Resources) != 21 || len(Actions) != 6 || len(Roles) != 4 {
 		t.Fatalf("matrix dimensions changed: %d/%d/%d", len(Resources), len(Actions), len(Roles))
 	}
 }
@@ -244,6 +285,57 @@ func TestCanViewProjectGuardUsedByPredictionEndpoints(t *testing.T) {
 	}
 }
 
+func TestFinOpsNeedsAnExplicitGrant(t *testing.T) {
+	ctx := context.Background()
+	project := "p1"
+	base := fakeQuerier{
+		owners:  map[string]string{project: "owner"},
+		members: map[string]string{project + "|member": "member", project + "|finance": "viewer"},
+		overrides: map[string]bool{
+			"viewer|" + ResourceAIFinOps + "|" + ActionView: true,
+		},
+	}
+	if !IsExplicitOnly(ResourceAIFinOps) {
+		t.Fatal("ai_finops must be explicit-only")
+	}
+	// A plain project owner is denied: the owner shortcut does not apply.
+	if err := CanViewFinOps(ctx, base, Principal{UserID: "owner"}, &project); !errors.Is(err, ErrPermissionDenied) {
+		t.Fatalf("a project owner must need a finance grant, got %v", err)
+	}
+	if err := CanViewFinOps(ctx, base, Principal{UserID: "member"}, &project); !errors.Is(err, ErrPermissionDenied) {
+		t.Fatalf("a member without a grant must be denied, got %v", err)
+	}
+	// A stored role_permissions row opens the cell for that role.
+	if err := CanViewFinOps(ctx, base, Principal{UserID: "finance"}, &project); err != nil {
+		t.Fatalf("an explicit finance grant must allow the read: %v", err)
+	}
+	// Platform administrators always pass, and never need a project row.
+	if err := CanViewFinOps(ctx, base, Principal{UserID: "admin", IsAdmin: true}, &project); err != nil {
+		t.Fatalf("a platform administrator must read FinOps: %v", err)
+	}
+	if err := CanViewFinOps(ctx, base, Principal{UserID: "admin", IsAdmin: true}, nil); err != nil {
+		t.Fatalf("a platform administrator reads FinOps without a project scope: %v", err)
+	}
+	if err := CanViewFinOps(ctx, base, Principal{UserID: "outsider"}, &project); !errors.Is(err, ErrNotProjectMember) {
+		t.Fatalf("an outsider stays a non-member, got %v", err)
+	}
+	if err := CanViewFinOps(ctx, base, Principal{UserID: "member"}, nil); !errors.Is(err, ErrNotProjectMember) {
+		t.Fatalf("a project-less FinOps guard must reject non-admins, got %v", err)
+	}
+}
+
+func TestFinOpsRevokedGrantDeniesTheRead(t *testing.T) {
+	ctx := context.Background()
+	project := "p1"
+	base := fakeQuerier{
+		owners:    map[string]string{project: "owner"},
+		overrides: map[string]bool{"owner|" + ResourceAIFinOps + "|" + ActionView: false},
+	}
+	if err := CanViewFinOps(ctx, base, Principal{UserID: "owner"}, &project); !errors.Is(err, ErrPermissionDenied) {
+		t.Fatalf("an owner with no grant stays denied, got %v", err)
+	}
+}
+
 func TestCellIDMatchesThePythonUUID5(t *testing.T) {
 	project := "12121212-1212-4121-8121-121212121211"
 	// Values produced by uuid.uuid5(uuid.NAMESPACE_URL, name) in the reference:
@@ -261,6 +353,50 @@ func TestCellIDMatchesThePythonUUID5(t *testing.T) {
 	}
 	if CellID(&project, "viewer", "settings", "view") != got {
 		t.Fatal("cell ids must be deterministic")
+	}
+}
+
+func TestOrganizationScopeOnlyAppliesWhenStrict(t *testing.T) {
+	ctx := context.Background()
+	base := fakeQuerier{organizations: map[string]string{"scoped": "org-1"}}
+	if org, err := OrganizationScope(ctx, base, Principal{UserID: "scoped"}); err != nil || org != "org-1" {
+		t.Fatalf("a strict organization must scope the caller: %q %v", org, err)
+	}
+	if org, err := OrganizationScope(ctx, base, Principal{UserID: "unscoped"}); err != nil || org != "" {
+		t.Fatalf("a caller outside a strict organization stays unscoped when no organization is strict: %q %v", org, err)
+	}
+	if org, err := OrganizationScope(ctx, base, Principal{UserID: "scoped", IsAdmin: true}); err != nil || org != "" {
+		t.Fatalf("a platform administrator is never scoped: %q %v", org, err)
+	}
+	// A portfolio_logical organization stays unscoped only while no organization
+	// is strict. Once a strict tenant exists the caller is confined to its own
+	// organization, so a relaxed tenant cannot read the strict tenant's rows.
+	relaxedAlone := fakeQuerier{
+		organizations:     map[string]string{"loose": "org-2"},
+		organizationModes: map[string]string{"loose": "portfolio_logical"},
+	}
+	if org, err := OrganizationScope(ctx, relaxedAlone, Principal{UserID: "loose"}); err != nil || org != "" {
+		t.Fatalf("a portfolio_logical organization stays unscoped without strict tenants: %q %v", org, err)
+	}
+	relaxed := fakeQuerier{
+		organizations:       map[string]string{"loose": "org-2"},
+		organizationModes:   map[string]string{"loose": "portfolio_logical"},
+		strictOrganizations: true,
+	}
+	if org, err := OrganizationScope(ctx, relaxed, Principal{UserID: "loose"}); err != nil || org != "org-2" {
+		t.Fatalf("a portfolio_logical organization must be confined to itself once a strict tenant exists: %q %v", org, err)
+	}
+	// Once any organization is strict, an org-less non-admin fails closed with
+	// the sentinel scope instead of an empty (unfiltered) scope.
+	strictWorld := fakeQuerier{strictOrganizations: true}
+	if org, err := OrganizationScope(ctx, strictWorld, Principal{UserID: "unscoped"}); err != nil || org != NoOrganizationScope {
+		t.Fatalf("org-less caller in a strict deployment must fail closed: %q %v", org, err)
+	}
+	if got := OrganizationClause("pr.organization_id", "$4"); got != "(pr.organization_id = $4::uuid)" {
+		t.Fatalf("organization clause drifted: %s", got)
+	}
+	if got := OrganizationClause("", "$4"); got != "" {
+		t.Fatalf("an empty column must not filter: %s", got)
 	}
 }
 

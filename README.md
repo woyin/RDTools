@@ -10,6 +10,12 @@ Go (`backend-go/`) + React/TypeScript (`frontend/`) + PostgreSQL 17 R&D project 
 - `docs/`: design notes and operations documents.
 - `.github/`: the CI, publishing, deployment and merge guard workflows.
 
+## 事项流转
+
+[规格、完成定义和看板容量限制](docs/transition-governance.md)说明项目如何启用门禁、处理流转失败和验证配置。
+
+[编码简报与治理观测](docs/coding-governance.md)说明如何核对交付证据、比较 AI 辅助样本、定位积压并配置站内提醒。
+
 ## Verify
 
 ```bash

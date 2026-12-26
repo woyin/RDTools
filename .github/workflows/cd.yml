@@ -8,10 +8,16 @@ on:
         description: "Commit to deploy (empty for the head of the ref)"
         required: false
         default: ""
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main, master]
+  workflow_call:
+    inputs:
+      commit:
+        required: true
+        type: string
+    secrets:
+      DEPLOY_WEBHOOK_URL:
+        required: false
+      DEPLOY_WEBHOOK_SECRET:
+        required: false
 
 # One production deploy at a time; a queued deploy is never cancelled halfway.
 concurrency:
@@ -43,7 +49,7 @@ jobs:
       - name: Resolve the commit
         id: rev
         env:
-          SHA: ${{ inputs.commit || github.event.workflow_run.head_sha || github.sha }}
+          SHA: ${{ inputs.commit || github.sha }}
         run: echo "sha=$SHA" >> "$GITHUB_OUTPUT"
       - name: Log in to GHCR
         uses: docker/login-action@v4
@@ -78,7 +84,7 @@ jobs:
         # The body names the image to deploy. With DEPLOY_WEBHOOK_SECRET set, the
         # receiver can verify X-RDTools-Signature = sha256=<HMAC-SHA256 of the body>.
         run: |
-          payload="{\"repository\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${SHA}\",\"image\":\"${IMAGE}:sha-${SHA:0:7}\",\"workflow\":\"${GITHUB_WORKFLOW}\"}"
+          payload="{\"repository\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${SHA}\",\"image\":\"${IMAGE}:sha-${SHA:0:7}\",\"workflow\":\"CD\"}"
           headers=(-H 'content-type: application/json')
           if [ -n "$WEBHOOK_SECRET" ]; then
             signature="$(printf '%s' "$payload" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" | sed 's/^.* //')"

@@ -149,6 +149,12 @@ export default function AIEfficiencyDashboard() {
           AI 研发效能与投入产出
         </h1>
         <div className="flex items-center gap-2">
+          <a
+            href="/anomalies"
+            className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50"
+          >
+            异常中心
+          </a>
           <Clock className="h-4 w-4 text-gray-500" />
           <select
             value={days}

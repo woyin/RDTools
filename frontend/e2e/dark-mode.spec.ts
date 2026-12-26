@@ -40,8 +40,7 @@ test('dark core pages have readable text, translated events and route titles', a
   const item = await api('/work-items', { project_id: project.id, title: '深色事项', type: 'task', status: 'in_progress' });
   const anchor = await api('/work-items', { project_id: project.id, title: '排序锚点', type: 'task' });
   await api(`/work-items/${item.id}/rank`, { after_id: anchor.id });
-  await page.goto('/');
-  await page.evaluate(({ token, id }) => {
+  await page.addInitScript(({ token, id }) => {
     localStorage.setItem('token', token); localStorage.setItem('theme', 'dark'); localStorage.setItem('selectedProjectId', id);
   }, { token, id: project.id });
   const rql = `project = '${project.key}' ORDER BY key ASC`;

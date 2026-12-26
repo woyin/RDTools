@@ -1,5 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';import AIProjectReports from '../../../features/projects/AIProjectReports';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import AIProjectReports from '../../../features/projects/AIProjectReports';
 import { aiApi, sprintsApi } from '../../../api/client';
 
 vi.mock('../../../api/client', () => ({
@@ -106,5 +108,124 @@ describe('AI project report review', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('offers the pilot report type and submits a 30-day window without sprint_id', async () => {
+    const user = userEvent.setup();
+    mockedAi.createProjectReportDraft.mockResolvedValue(response({ task_id: 'task-pilot', status: 'queued' }));
+    render(<AIProjectReports projectId="p1" />);
+
+    const select = await screen.findByLabelText('报告类型');
+    await user.selectOptions(select, 'pilot');
+    expect(screen.getByText(/试点报告默认最近 30 天/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '生成草稿' }));
+
+    expect(mockedAi.createProjectReportDraft).toHaveBeenCalledTimes(1);
+    const body = mockedAi.createProjectReportDraft.mock.calls[0][0] as Record<string, unknown>;
+    expect(body.report_type).toBe('pilot');
+    expect(body.sprint_id).toBeUndefined();
+    expect(typeof body.date_from).toBe('string');
+    expect(typeof body.date_to).toBe('string');
+    const from = new Date(String(body.date_from));
+    const to = new Date(String(body.date_to));
+    expect(Math.round((to.getTime() - from.getTime()) / 86_400_000)).toBe(29);
+  });
+
+  it('renders the finops segment with null fields as 未知 and hides it without authorization', async () => {
+    const pilotDraft = {
+      id: 'draft-pilot',
+      revision: 1,
+      status: 'pending',
+      payload: {
+        ...DRAFT_PAYLOAD,
+        report_type: 'pilot',
+        metrics: {
+          visible_work_item_count: 3,
+          work_hours: { actual_hours: 1 },
+          finops: {
+            window_days: 30,
+            total_ai_tokens: 500,
+            estimated_cost_usd: null,
+            cost_status: 'unknown',
+            drafts_generated: 1,
+            drafts_adopted: 1,
+            adoption_rate_pct: 100,
+            completed_work_items: 2,
+            cost_per_completed_item_usd: null,
+            labor_hours: 4,
+            labor_cost_usd: null,
+            rework_hours: 0,
+            rework_cost_usd: null,
+            saved_hours: null,
+            net_benefit_usd: null,
+            roi_pct: null,
+            benefit_hourly_rate_usd: null,
+          },
+        },
+      },
+    };
+    mockedAi.listProjectReportDrafts.mockResolvedValue(response([pilotDraft]));
+    const user = userEvent.setup();
+    render(<AIProjectReports projectId="p1" />);
+
+    await user.click(await screen.findByRole('button', { name: /试点报告 · 2026-09-30 · 草稿/ }));
+    const block = await screen.findByTestId('report-finops');
+    expect(block).toHaveTextContent('部分未知');
+    expect(block).toHaveTextContent('AI 成本估算：未知');
+    expect(block).toHaveTextContent('人工成本：未知');
+    expect(block).toHaveTextContent('返工工时：0.00 h');
+    expect(block).toHaveTextContent('ROI：未知');
+    expect(block).not.toHaveTextContent('$0.00');
+  });
+
+  it('explains that the finops segment is hidden when the viewer lacks ai_finops', async () => {
+    const hiddenDraft = {
+      id: 'draft-hidden',
+      revision: 1,
+      status: 'pending',
+      payload: {
+        ...DRAFT_PAYLOAD,
+        report_type: 'pilot',
+        metrics: { visible_work_item_count: 3, work_hours: { actual_hours: 1 } },
+      },
+    };
+    mockedAi.listProjectReportDrafts.mockResolvedValue(response([hiddenDraft]));
+    const user = userEvent.setup();
+    render(<AIProjectReports projectId="p1" />);
+
+    await user.click(await screen.findByRole('button', { name: /试点报告 · 2026-09-30 · 草稿/ }));
+    expect(await screen.findByText(/未获得 ai_finops 查看授权/)).toBeInTheDocument();
+    expect(screen.queryByTestId('report-finops')).not.toBeInTheDocument();
+  });
+
+  it('blocks a weekly window longer than 7 days before calling the API', async () => {
+    const user = userEvent.setup();
+    render(<AIProjectReports projectId="p1" />);
+    await user.selectOptions(await screen.findByLabelText('报告类型'), 'weekly');
+    const from = screen.getByLabelText('开始日期') as HTMLInputElement;
+    const to = screen.getByLabelText('结束日期') as HTMLInputElement;
+    expect(Math.round((Date.parse(to.value) - Date.parse(from.value)) / 86_400_000)).toBe(6);
+    await user.clear(from);
+    await user.type(from, '2026-01-01');
+    await user.clear(to);
+    await user.type(to, '2026-01-20');
+    await user.click(screen.getByRole('button', { name: '生成草稿' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('周报日期区间最多 7 天');
+    expect(mockedAi.createProjectReportDraft).not.toHaveBeenCalled();
+  });
+
+  it('blocks a pilot window longer than 366 days before calling the API', async () => {
+    const user = userEvent.setup();
+    render(<AIProjectReports projectId="p1" />);
+    await user.selectOptions(await screen.findByLabelText('报告类型'), 'pilot');
+    const from = screen.getByLabelText('开始日期') as HTMLInputElement;
+    const to = screen.getByLabelText('结束日期') as HTMLInputElement;
+    await user.clear(from);
+    await user.type(from, '2024-01-01');
+    await user.clear(to);
+    await user.type(to, '2026-01-01');
+    await user.click(screen.getByRole('button', { name: '生成草稿' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('试点报告日期区间最长 366 天');
+    expect(mockedAi.createProjectReportDraft).not.toHaveBeenCalled();
   });
 });

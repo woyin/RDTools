@@ -34,6 +34,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { workItemsApi } from '../../api/client';
+import AdmissionDialog, { admissionFrom, type Admission } from '../../components/AdmissionDialog';
 import useAuth from '../../hooks/useAuth';
 import { useProjectStream, type ProjectStreamEvent } from '../../hooks/useProjectStream';
 
@@ -221,6 +222,7 @@ export default function ProjectBoardPage() {
   } | null>(null);
   const [firstRenderMs, setFirstRenderMs] = useState<number | null>(null);
   const [lastDragMs, setLastDragMs] = useState<number | null>(null);
+  const [admission, setAdmission] = useState<Admission | null>(null);
 
   const transitionTargetsRef = useRef<Set<string> | null>(null);
   const loadStartRef = useRef<number>(0);
@@ -395,6 +397,11 @@ export default function ProjectBoardPage() {
         setToast({ kind: 'success', text: `已移动到「${columnLabelOf(bucket, data)}」` });
       } catch (e) {
         await loadBoard(); // 回弹：以服务端状态为准
+        const gate = admissionFrom(e, item.id);
+        if (gate) {
+          setAdmission(gate);
+          return;
+        }
         const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
         setToast({
           kind: 'error',
@@ -666,6 +673,8 @@ export default function ProjectBoardPage() {
           </div>
         </div>
       )}
+
+      {admission && <AdmissionDialog key={admission.itemId} admission={admission} onClose={()=>setAdmission(null)} />}
 
       {toast && (
         <div

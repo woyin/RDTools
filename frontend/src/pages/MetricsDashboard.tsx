@@ -115,12 +115,20 @@ export default function MetricsDashboard() {
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-gray-900">开发指标仪表盘</h1>
-        <button
-          onClick={loadMetrics}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-        >
-          刷新数据
-        </button>
+        <div className="flex items-center gap-2">
+          <a
+            href="/anomalies"
+            className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-sm text-gray-700 hover:bg-gray-50"
+          >
+            异常中心
+          </a>
+          <button
+            onClick={loadMetrics}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+          >
+            刷新数据
+          </button>
+        </div>
       </div>
 
       <MetricCards throughput={throughput} leadTime={leadTime} wip={wip} />

@@ -24,7 +24,7 @@ func TestAgentApprovedRemotePullRequestPG(t *testing.T) {
 	ctx := context.Background()
 	h := wikiHarness(t)
 	t.Cleanup(func() {
-		for _, table := range []string{"delivery_publication_intents", "delivery_artifacts", "run_events", "agent_run_steps", "execution_jobs", "coding_agent_runs", "agent_runs", "approval_requests", "integrations", "repositories"} {
+		for _, table := range []string{"git_work_item_links", "delivery_publication_intents", "delivery_artifacts", "run_events", "agent_run_steps", "execution_jobs", "coding_agent_runs", "agent_runs", "approval_requests", "integrations", "repositories"} {
 			if _, err := h.Pool.Exec(ctx, "DELETE FROM "+table); err != nil {
 				t.Error(err)
 			}
@@ -34,6 +34,7 @@ func TestAgentApprovedRemotePullRequestPG(t *testing.T) {
 	h.Server.RegisterApprovalsRoutes(mux)
 	h.Server.RegisterAIAgentsRoutes(mux)
 	h.Server.RegisterDeliveryRoutes(mux)
+	h.Server.RegisterAIGovernanceRoutes(mux)
 	h.Handler = mux
 	workspace := t.TempDir()
 	git := func(args ...string) string {
@@ -152,7 +153,7 @@ func TestAgentApprovedRemotePullRequestPG(t *testing.T) {
 		return id
 	}
 	repo := seed(`INSERT INTO repositories(id,project_id,name,url,default_branch) VALUES(gen_random_uuid(),$1,'demo','https://github.com/demo/repo.git','main') RETURNING id`, h.ProjectID)
-	run := seed(`INSERT INTO agent_runs(id,project_id,user_id,repository_id,goal,status,input_version,workspace_path) VALUES(gen_random_uuid(),$1,$2,$3,'Publish','running','v1',$4) RETURNING id`, h.ProjectID, h.UserID, repo, workspace)
+	run := seed(`INSERT INTO agent_runs(id,project_id,user_id,repository_id,work_item_id,goal,status,input_version,workspace_path) VALUES(gen_random_uuid(),$1,$2,$3,$4,'Publish','running','v1',$5) RETURNING id`, h.ProjectID, h.UserID, repo, h.ItemID, workspace)
 	coding := seed(`INSERT INTO coding_agent_runs(id,project_id,user_id,repository_id,parent_run_id,agent_name,prompt,workspace_path,status,input_version) VALUES(gen_random_uuid(),$1,$2,$3,$4,'test','build',$5,'completed','v1') RETURNING id`, h.ProjectID, h.UserID, repo, run, workspace)
 	version := "v1"
 	artifact, err := h.Server.store.StoreDeliveryArtifact(ctx, authz.Principal{UserID: h.UserID, IsAdmin: true}, t.TempDir(), store.DeliveryArtifactInput{Project: h.ProjectID, Run: &coding, Repository: &repo, Attempt: 1, Kind: "diff", Content: []byte(diff), Head: &base, Base: &base, Tree: &targetTree, InputVersion: &version, Trust: "trusted_runner"})
@@ -174,6 +175,9 @@ func TestAgentApprovedRemotePullRequestPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	wikiObject(t, h, "POST", "/api/v1/approvals/"+approval+"/decision", map[string]any{"status": "approved", "risk_override_reason": "Explicitly approve the exact remote publication artifact and tree"}, 200)
+	if _, err := h.Server.store.PrepareAgentPublication(ctx, store.ApprovalResumeBinding{Tool: "open_pr", RemotePublish: false}); err == nil {
+		t.Fatal("open_pr without remote_publish authorization must be rejected before any external call")
+	}
 	options := execution.DefaultOptions("remote-publication-test")
 	options.Handlers = make(map[execution.HandlerKey]execution.JobHandler)
 	execution.RegisterAgentJobHandlers(options.Handlers, h.Server.store, execution.AgentJobOptions{Config: h.Server.cfg, PublishBaseURL: github.URL, PublishClient: func(context.Context, string) (*http.Client, error) { return github.Client(), nil }})
@@ -197,10 +201,113 @@ func TestAgentApprovedRemotePullRequestPG(t *testing.T) {
 	if len(steps) != 1 || steps[0].(map[string]any)["tool"] != "open_pr" || !strings.Contains(fmt.Sprint(steps[0].(map[string]any)["observation"]), artifact.ID) {
 		t.Fatal("approved publication checkpoint missing")
 	}
+	evidence := wikiObject(t, h, "GET", "/api/v1/ai-governance/work-items/"+h.ItemID+"/coding-evidence", nil, 200)
+	pullRequests, _ := evidence["pull_requests"].([]any)
+	if len(pullRequests) != 1 || pullRequests[0].(map[string]any)["external_id"] != "7" || pullRequests[0].(map[string]any)["url"] != prURL {
+		t.Fatalf("published PR is not linked back to the work item: %v", evidence["pull_requests"])
+	}
+	commits, _ := evidence["commits"].([]any)
+	if len(commits) != 1 || commits[0].(map[string]any)["external_id"] != publishedHead {
+		t.Fatalf("published commit is not linked back: %v", evidence["commits"])
+	}
+	branches, _ := evidence["branches"].([]any)
+	if len(branches) != 1 || branches[0].(map[string]any)["external_id"] != branch {
+		t.Fatalf("publication branch is not linked back: %v", evidence["branches"])
+	}
+	publicationID := receipt["publication_id"].(string)
+	for i := 0; i < 2; i++ {
+		if err := h.Server.store.RecordAgentPublicationLinks(ctx, publicationID); err != nil {
+			t.Fatalf("idempotent back-link replay %d: %v", i, err)
+		}
+	}
+	var linkCount, prCount int
+	if err := h.Pool.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE link_type='pull_request') FROM git_work_item_links WHERE project_id=$1::uuid AND work_item_id=$2::uuid`, h.ProjectID, h.ItemID).Scan(&linkCount, &prCount); err != nil {
+		t.Fatal(err)
+	}
+	if linkCount != 3 || prCount != 1 {
+		t.Fatalf("publication links must be idempotent: total=%d pull_requests=%d", linkCount, prCount)
+	}
 	if count, err := worker.PollOnce(ctx); err != nil || count != 0 {
 		t.Fatalf("replay poll=%d err=%v", count, err)
 	}
 	if pullPosts.Load() != 1 || calls.Load() == 0 {
 		t.Fatalf("external PR posts=%d requests=%d", pullPosts.Load(), calls.Load())
+	}
+}
+func TestCodingRunRealCLILocalGitPG(t *testing.T) {
+	ctx := context.Background()
+	h := wikiHarness(t)
+	t.Cleanup(func() {
+		for _, table := range []string{"coding_agent_run_events", "execution_attempts", "execution_jobs", "delivery_artifacts", "coding_agent_runs", "repositories"} {
+			if _, err := h.Pool.Exec(ctx, "DELETE FROM "+table); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	h.Server.cfg.WorkspaceRoot = t.TempDir()
+	h.Server.cfg.DeliveryArtifactRoot = t.TempDir()
+	source := t.TempDir()
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %s: %v: %s", args[0], err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git(source, "init", "-b", "main")
+	git(source, "config", "user.name", "Coding Test")
+	git(source, "config", "user.email", "coding@example.test")
+	git(source, "config", "commit.gpgsign", "false")
+	if err := os.WriteFile(filepath.Join(source, "existing"), []byte("before\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	git(source, "add", ".")
+	git(source, "commit", "-m", "Initial")
+	cliPath := filepath.Join(t.TempDir(), "coding-agent")
+	script := "#!/bin/sh\nIFS= read -r line\nprintf 'agent change\\n' > existing\nprintf 'agent done'\n"
+	if err := os.WriteFile(cliPath, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RDTOOLS_CODE_AGENT__ENABLED", "true")
+	t.Setenv("RDTOOLS_CODE_AGENT__DEFAULT_AGENT", "fixture")
+	t.Setenv("RDTOOLS_CODE_AGENT__AGENTS", `{"fixture":{"command":"`+cliPath+`","enabled":true,"transport":"stdio"}}`)
+	t.Setenv("RDTOOLS_CODE_AGENT__SANDBOX", "local")
+	var repo string
+	if err := h.Pool.QueryRow(ctx, `INSERT INTO repositories(id,project_id,name,url,default_branch,local_path) VALUES(gen_random_uuid(),$1::uuid,'local','https://github.com/acme/local.git','main',$2) RETURNING id::text`, h.ProjectID, source).Scan(&repo); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	h.Server.RegisterCodeAgentRoutes(mux)
+	h.Handler = mux
+	created := wikiObject(t, h, "POST", "/api/v1/projects/"+h.ProjectID+"/coding-agent-runs", map[string]any{"repository_id": repo, "prompt": "please edit"}, 201)
+	runID := created["id"].(string)
+	options := execution.DefaultOptions("coding-cli-test")
+	options.Handlers = make(map[execution.HandlerKey]execution.JobHandler)
+	execution.RegisterAgentJobHandlers(options.Handlers, h.Server.store, execution.AgentJobOptions{Config: h.Server.cfg})
+	worker := execution.Worker{Pool: h.Pool, Store: h.Server.store, Options: options}
+	if count, err := worker.PollOnce(ctx); err != nil || count != 1 {
+		t.Fatalf("poll=%d err=%v", count, err)
+	}
+	run := wikiObject(t, h, "GET", "/api/v1/code-agent/runs/"+runID, nil, 200)
+	if run["status"] != "completed" || !strings.Contains(fmt.Sprint(run["diff"]), "+agent change") || !strings.Contains(fmt.Sprint(run["summary"]), "agent done") {
+		t.Fatalf("real CLI coding run failed: %v", run)
+	}
+	var workspace string
+	if err := h.Pool.QueryRow(ctx, `SELECT workspace_path FROM coding_agent_runs WHERE id=$1::uuid`, runID).Scan(&workspace); err != nil {
+		t.Fatal(err)
+	}
+	if workspace == "" || workspace == source || !strings.HasPrefix(workspace, h.Server.cfg.WorkspaceRoot) {
+		t.Fatalf("workspace is not isolated under the configured root: %q", workspace)
+	}
+	if remotes := git(workspace, "remote"); remotes != "" {
+		t.Fatalf("workspace origin must be removed: %q", remotes)
+	}
+	if content, err := os.ReadFile(filepath.Join(source, "existing")); err != nil || string(content) != "before\n" {
+		t.Fatalf("source repository must stay untouched: %q err=%v", content, err)
+	}
+	var artifacts int
+	if err := h.Pool.QueryRow(ctx, `SELECT count(*) FROM delivery_artifacts WHERE run_id=$1::uuid AND kind='diff'`, runID).Scan(&artifacts); err != nil || artifacts != 1 {
+		t.Fatalf("artifacts=%d err=%v", artifacts, err)
 	}
 }

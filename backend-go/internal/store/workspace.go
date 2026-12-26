@@ -16,21 +16,38 @@ func (s *Store) WorkspaceSummary(ctx context.Context, p authz.Principal, limit i
 	type queue struct{ name, table, condition, fields string }
 	queues := []queue{
 		{"to_triage", "work_items", `status='needs_triage' AND ` + visible, `'title',title,'status',status,'type',type,'priority',priority`},
-		{"to_validate", "work_items", `status='needs_validation' AND owner_id=$1::uuid AND ($2::boolean OR true)`, `'title',title,'status',status,'type',type,'priority',priority`},
-		{"owned", "work_items", `owner_id=$1::uuid AND status NOT IN ('done','closed') AND ($2::boolean OR true)`, `'title',title,'status',status,'type',type,'priority',priority`},
+		{"to_validate", "work_items", `status='needs_validation' AND owner_id=$1::uuid AND (project_id IS NULL OR ` + visible + `)`, `'title',title,'status',status,'type',type,'priority',priority`},
+		{"owned", "work_items", `owner_id=$1::uuid AND status NOT IN ('done','closed') AND (project_id IS NULL OR ` + visible + `)`, `'title',title,'status',status,'type',type,'priority',priority`},
 		{"to_adopt", "test_case_drafts", `accepted IS NULL AND ` + visible, `'test_type',test_type,'created_at',created_at`},
 		{"to_approve", "approval_requests", `status='pending' AND ` + visible, `'title',title,'entity_type',entity_type`},
-		{"failed_runs", "agent_runs", `user_id=$1::uuid AND status='failed' AND ($2::boolean OR true)`, `'goal',goal,'error_code',error_code`},
+		{"failed_runs", "agent_runs", `user_id=$1::uuid AND status='failed' AND (project_id IS NULL OR ` + visible + `)`, `'goal',goal,'error_code',error_code`},
+	}
+	// Use the same scoped relation for each count and page. A moved item must
+	// not expose its new title or key through a historical coding run.
+	projectVisible := `($2::boolean OR p.owner_id=$1::uuid OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id=p.id AND pm.user_id=$1::uuid))`
+	deliveryQueues := []struct{ name, relation, fields, order string }{
+		{"risks", ` FROM risk_alerts WHERE status NOT IN ('resolved','dismissed','closed') AND (risk_type='flow_intervention' OR starts_with(risk_type,'flow_intervention_')) AND ` + visible,
+			`'id',id::text,'project_id',project_id::text,'title',title,'status',status,'severity',severity,'risk_type',risk_type`, `created_at DESC,id DESC`},
+		{"runs", ` FROM coding_agent_runs c JOIN projects p ON p.id=c.project_id
+		LEFT JOIN work_items w ON w.id=c.work_item_id AND w.project_id=c.project_id
+		WHERE c.user_id=$1::uuid AND (c.work_item_id IS NULL OR w.id IS NOT NULL)
+		AND c.status IN ('pending','queued','running','in_progress','failed') AND ` + projectVisible,
+			`'id',c.id::text,'project_id',c.project_id::text,'title',COALESCE(NULLIF(w.title,''),c.agent_name),'status',c.status,'work_item_id',w.id::text,'work_item_key',p.key||'-'||w.number::text`, `c.created_at DESC,c.id DESC`},
+		{"evidence", ` FROM work_items w JOIN projects p ON p.id=w.project_id WHERE w.owner_id=$1::uuid AND w.status='needs_validation' AND ` + projectVisible,
+			`'id',w.id::text,'project_id',w.project_id::text,'title',w.title,'status',w.status,'work_item_id',w.id::text,'work_item_key',p.key||'-'||w.number::text,'evidence_count',(SELECT count(*) FROM work_item_acceptance_evidence e WHERE e.work_item_id=w.id AND e.project_id=w.project_id)`, `w.created_at DESC,w.id DESC`},
 	}
 	batch := &pgx.Batch{}
 	for _, q := range queues {
 		batch.Queue(`SELECT count(*) FROM `+q.table+` WHERE `+q.condition, p.UserID, p.IsAdmin)
 		batch.Queue(`SELECT jsonb_build_object('id',id::text,'project_id',project_id::text,`+q.fields+`) FROM `+q.table+` WHERE `+q.condition+` ORDER BY created_at DESC LIMIT $3`, p.UserID, p.IsAdmin, limit)
 	}
+	for _, q := range deliveryQueues {
+		batch.Queue(`SELECT count(*)`+q.relation, p.UserID, p.IsAdmin)
+		batch.Queue(`SELECT jsonb_build_object(`+q.fields+`)`+q.relation+` ORDER BY `+q.order+` LIMIT $3`, p.UserID, p.IsAdmin, limit)
+	}
 	results := s.pool.SendBatch(ctx, batch)
 	defer results.Close()
-	categories := map[string]any{}
-	for _, q := range queues {
+	readQueue := func() (map[string]any, error) {
 		var total int
 		if err := results.QueryRow().Scan(&total); err != nil {
 			return nil, err
@@ -63,9 +80,25 @@ func (s *Store) WorkspaceSummary(ctx context.Context, p authz.Principal, limit i
 		if err != nil {
 			return nil, err
 		}
-		categories[q.name] = map[string]any{"total": total, "items": items}
+		return map[string]any{"total": total, "items": items}, nil
 	}
-	return map[string]any{"as_of": time.Now().Format("2006-01-02T15:04:05.999999"), "categories": categories}, nil
+	categories := map[string]any{}
+	for _, q := range queues {
+		category, err := readQueue()
+		if err != nil {
+			return nil, err
+		}
+		categories[q.name] = category
+	}
+	delivery := map[string]any{}
+	for _, q := range deliveryQueues {
+		category, err := readQueue()
+		if err != nil {
+			return nil, err
+		}
+		delivery[q.name] = category
+	}
+	return map[string]any{"as_of": time.Now().Format("2006-01-02T15:04:05.999999"), "categories": categories, "delivery": delivery}, nil
 }
 
 // DeliveryInsights matches the delivery counters and the reference's separate release/testing scopes.

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/woyin/RDTools/backend-go/internal/ai"
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 	"github.com/woyin/RDTools/backend-go/internal/config"
 )
@@ -35,6 +36,19 @@ type aiStatusResponse struct {
 	APIHost       string            `json:"api_host"`
 	Embedding     aiEmbeddingStatus `json:"embedding"`
 	StubResponses bool              `json:"stub_responses"`
+	// PricingKnown reports whether the configured model has an explicit or
+	// catalog price. Unknown pricing is never treated as zero cost.
+	PricingKnown  bool           `json:"pricing_known"`
+	PricingSource string         `json:"pricing_source"`
+	BudgetPolicy  aiBudgetPolicy `json:"budget_policy"`
+}
+
+// aiBudgetPolicy tells operators which project budget shapes can actually be
+// enforced for the current model.
+type aiBudgetPolicy struct {
+	USDBudgetRequiresKnownPricing bool   `json:"usd_budget_requires_known_pricing"`
+	TokenBudgetAvailable          bool   `json:"token_budget_available"`
+	Hint                          string `json:"hint"`
 }
 
 // configured mirrors ai/status.py: the stub path counts as configured, keyed
@@ -71,13 +85,29 @@ func (s *Server) aiStatus(w http.ResponseWriter, r *http.Request) {
 			host = parsed.Host
 		}
 	}
+	model := strings.TrimSpace(providerSettings.Model)
+	// Apply the configured explicit price mapping before reporting, so status
+	// reflects the same prices the provider client and budget planner use.
+	ai.ApplyPricingSettings(s.cfg.AI)
+	pricingKnown, pricingSource := ai.PricingKnown(model)
+	hint := "当前模型价格未知：仅设置 monthly_budget_usd 的请求会以 429 ai_budget_requires_known_pricing 拒绝，未知费用不按 0 计；请改用 monthly_token_budget，或通过 RDTOOLS_AI__PRICING 配置显式单价（USD/百万 token）。"
+	if pricingKnown {
+		hint = "当前模型价格已知（" + pricingSource + "）：USD 与 token 预算均可执行；若历史用量存在未定价记录，仅设置 monthly_budget_usd 仍会返回 429 ai_budget_requires_known_pricing。"
+	}
 	writeJSON(w, http.StatusOK, aiStatusResponse{
 		Configured:    configured,
 		Provider:      provider,
-		Model:         strings.TrimSpace(providerSettings.Model),
+		Model:         model,
 		APIHost:       host,
 		Embedding:     aiEmbeddingStatus{Available: false, Mode: "keyword", Model: ""},
 		StubResponses: s.cfg.AI.StubResponses,
+		PricingKnown:  pricingKnown,
+		PricingSource: pricingSource,
+		BudgetPolicy: aiBudgetPolicy{
+			USDBudgetRequiresKnownPricing: !pricingKnown,
+			TokenBudgetAvailable:          true,
+			Hint:                          hint,
+		},
 	})
 }
 
@@ -94,6 +124,10 @@ func (s *Server) projectAIFeatures(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.EnsureProjectPermission(r.Context(), s.store, principal(user),
 		&projectID, authz.ResourceWorkItems, authz.ActionCreate); err != nil {
+		s.writeAIError(w, err)
+		return
+	}
+	if err := s.store.EnsureProjectOrgAccess(r.Context(), principal(user), projectID); err != nil {
 		s.writeAIError(w, err)
 		return
 	}

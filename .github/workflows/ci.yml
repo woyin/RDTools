@@ -52,21 +52,36 @@ jobs:
     outputs:
       go: ${{ steps.areas.outputs.go }}
       frontend: ${{ steps.areas.outputs.frontend }}
+      focus: ${{ steps.areas.outputs.focus }}
     steps:
       - name: Classify the changed files
         id: areas
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
+          EXPECTED: ${{ github.event.pull_request.changed_files }}
+          REVISION: ${{ github.event.pull_request.base.sha }}:${{ github.event.pull_request.head.sha }}
         run: |
           # Anything that fails or is unknown counts as "changed in both areas".
           both='.github/workflows/ci.yml'
+          focus='[]'
           if [ "$EVENT" = "pull_request" ]; then
             # Every file of the pull request since its base, not only of the last push.
-            files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')" || files="$both"
+            # Check pagination completeness and both ends of renames before skipping work.
+            files="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" | tee "$RUNNER_TEMP/pr-files.json" |
+              jq -er --argjson expected "$EXPECTED" '
+                add | select(length == $expected and length > 0) |
+                [.[] | .filename, (.previous_filename // empty)] |
+                select(all(.[]; type == "string" and length > 0 and (test("[[:cntrl:]]") | not))) | .[]')" || files="$both"
           else
             files="$both"
+          fi
+          # The files API follows the latest revision, which may differ from this event.
+          if [ "$EVENT" = pull_request ]; then
+            current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.base.sha + ":" + .head.sha') || current=unknown
+            [ "$current" = "$REVISION" ] || files="$both"
           fi
           [ -n "$files" ] || files="$both"
           go=true
@@ -80,6 +95,23 @@ jobs:
           if [ -z "$outside_backend" ] && ! printf '%s\n' "$files" | grep -qx 'backend-go/internal/api/openapi.json'; then
             frontend=false
           fi
+          # Restrict the lightweight PR path to prose. docs/ also contains runnable scripts.
+          if [ "$EVENT" = pull_request ] && ! grep -Evq '^(README\.md|docs/.+\.md)$' <<< "$files"; then
+            go=false
+            frontend=false
+          fi
+          # Only standalone Vitest files can narrow the PR suite. A rename,
+          # deletion, unknown status or incomplete list keeps the normal matrix.
+          if [ "$EVENT" = pull_request ] && [ "$go" = false ] && [ "$frontend" = true ]; then
+            focus=$(jq -cer --argjson expected "$EXPECTED" '
+              add | select(length == $expected and length > 0 and length <= 20) |
+              select(all(.[]; (.status == "modified" or .status == "added") and
+                (.previous_filename == null) and
+                (.filename | test("^frontend/src/__tests__/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_.-]+[.]test[.][jt]sx?$")))) |
+              map(.filename | ltrimstr("frontend/"))' "$RUNNER_TEMP/pr-files.json") || focus='[]'
+          fi
+          echo "focus=$focus" >> "$GITHUB_OUTPUT"
+          echo "Vitest selection (empty means normal matrix): $focus" >> "$GITHUB_STEP_SUMMARY"
           echo "go=$go" >> "$GITHUB_OUTPUT"
           echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
           {
@@ -100,28 +132,11 @@ jobs:
         working-directory: backend-go
     steps:
       - uses: actions/checkout@v7
-      - name: Calendar week of the shared Go build cache
-        id: week
-        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
-      # Every Go job restores this cache and only this job writes it, when the week
-      # began without one: the race-instrumented build of every package is then
-      # compiled once a week instead of once per job. An older week is a valid
-      # partial hit because Go's cache is keyed by content.
-      - name: Shared Go build cache
-        id: gobuild
-        uses: actions/cache@v6
+      - uses: ./.github/actions/go-cache
         with:
-          path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v3
-          restore-keys: |
-            go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: backend-go/go.mod
-          cache: false
-      - name: Build, vet and static checks
+          populate: 'true'
+      - name: Vet and static checks
         run: |
-          go build ./...
           go vet ./...
           go run ./cmd/codecheck
       - name: Validate the Go test shard map
@@ -136,12 +151,6 @@ jobs:
             jq -c '.[] | select(.state == "missing")' "$RDTOOLS_ROUTE_INVENTORY_OUTPUT"
             exit 1
           fi
-      # The other Go jobs restore the cache above and never write it, so a week
-      # that began without one gets it here, off the critical path of every other job.
-      - name: Build every test binary for the shared cache
-        if: steps.gobuild.outputs.cache-hit != 'true'
-        working-directory: backend-go
-        run: go test -race -count=1 -run '^$' ./...
 
   go-test:
     name: Go tests (${{ matrix.shard }})
@@ -171,24 +180,12 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 2s --health-timeout 3s --health-retries 30
     env:
-      RDTOOLS_TEST_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_test?sslmode=disable&synchronous_commit=off
+      # Keep the URL to libpq keywords only (psql rejects server GUCs like
+      # synchronous_commit); testdb.Fresh adds synchronous_commit=off itself.
+      RDTOOLS_TEST_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_test?sslmode=disable
     steps:
       - uses: actions/checkout@v7
-      - name: Calendar week of the shared Go build cache
-        id: week
-        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
-      # Built once a week by the static job; a hit skips compiling the race-instrumented test binaries.
-      - name: Shared Go build cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v3
-          restore-keys: |
-            go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: backend-go/go.mod
-          cache: false
+      - uses: ./.github/actions/go-cache
       - name: Select what this shard tests
         id: shard
         # Listing tests compiles the test binary exactly as the run below does.
@@ -234,6 +231,33 @@ jobs:
           path: ${{ runner.temp }}/go-tests-${{ matrix.shard }}.json
           if-no-files-found: ignore
 
+  sandbox-docker:
+    name: Docker sandbox integration
+    # The real Docker sandbox tests carry the sandboxdocker build tag, so the Go
+    # shards never compile them. They need only a local unix Docker socket, the
+    # offline stub image and a synthetic temp repository: no database, no
+    # secrets, no network inside the container and no publishing.
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend-go
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/go-cache
+      - name: Build the offline sandbox stub image
+        working-directory: .
+        run: |
+          # The stub image is built offline from a pinned public base image.
+          docker pull node:22-bookworm-slim
+          docker build --network=none -t rdtools-sandbox-stub:local deploy/sandbox
+      - name: Real Docker sandbox execution path and workspace mountability
+        env:
+          SANDBOX_TEST_IMAGE: rdtools-sandbox-stub:local
+        run: go test -tags sandboxdocker -count=1 -v ./internal/execution
+
   frontend:
     name: Frontend gates
     needs: changes
@@ -259,39 +283,69 @@ jobs:
       - name: Install dependencies
         if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
+      - name: Verify test selection rules
+        working-directory: .
+        run: node .github/scripts/test-impact.mjs
       - name: Validate the browser shard plan
         run: node ../.github/scripts/e2e-shard.mjs 3 --check
-      - name: Frontend gates
-        # The four gates are independent.
+      - name: Verify OpenAPI types
         run: |
           npm run generate:api-types
           git diff --exit-code src/api/generated/schema.d.ts
-          # Each gate keeps its own log and reports its own duration; a failing gate
-          # prints the end of its log, because four interleaved streams are unreadable.
-          gate() {
-            name="$1"
-            shift
-            start=$(date +%s)
-            "$@" > "$RUNNER_TEMP/gate-$name.log" 2>&1
-            code=$?
-            echo "$name: $(( $(date +%s) - start ))s, exit $code"
-            if [ "$code" -ne 0 ]; then tail -80 "$RUNNER_TEMP/gate-$name.log"; elif [ "$name" = test ]; then tail -6 "$RUNNER_TEMP/gate-$name.log"; fi
-            return "$code"
-          }
-          # The unit tests take every core they can get; the lighter checks run
-          # first so that they do not compete with them.
-          status=0
-          gate typecheck npm run typecheck & gate lint npm run lint &
-          for gate in $(jobs -p); do wait "$gate" || status=1; done
-          gate test npm test & gate build npm run build &
-          for gate in $(jobs -p); do wait "$gate" || status=1; done
-          exit "$status"
+      - uses: ./.github/actions/frontend-checks
+      - run: npm run build
+
+  frontend-unit:
+    name: Frontend tests (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.focus == '[]' && '["1/2","2/2"]' || '["changed"]') }}
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Restore node_modules
+        id: modules
+        uses: actions/cache@v6
+        with:
+          path: frontend/node_modules
+          key: node-modules-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('frontend/package-lock.json') }}
+      - name: Install dependencies
+        if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Run unit test shard
+        env:
+          FOCUS: ${{ needs.changes.outputs.focus }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [ "$SHARD" = changed ]; then
+            files=()
+            while IFS= read -r path; do files+=("$path"); done < <(jq -r '.[]' <<< "$FOCUS")
+            for file in "${files[@]}"; do
+              if [ ! -f "$file" ]; then npm test; exit $?; fi
+            done
+            npm test -- "${files[@]}"
+          else
+            npm test -- "--shard=$SHARD"
+          fi
 
   image:
     name: Delivery image
     # On the default branch the Container image workflow builds and inspects
     # the image after CI passes, right before publishing it.
-    if: github.event_name != 'push'
+    needs: changes
+    if: github.event_name != 'push' && needs.changes.outputs.focus == '[]' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.frontend == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -339,6 +393,8 @@ jobs:
   # suite cannot see each other. .github/scripts/e2e-shard.mjs groups whole spec
   # files so that the shards take about the same time.
   e2e:
+    needs: changes
+    if: needs.changes.outputs.focus == '[]' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.frontend == 'true')
     name: Browser E2E (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -359,21 +415,7 @@ jobs:
           --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v7
-      - name: Calendar week of the shared Go build cache
-        id: week
-        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
-      # Built once a week by the static job; a hit skips compiling the race-instrumented test binaries.
-      - name: Shared Go build cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v3
-          restore-keys: |
-            go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: backend-go/go.mod
-          cache: false
+      - uses: ./.github/actions/go-cache
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -403,12 +445,70 @@ jobs:
       - name: Run complete browser suite
         working-directory: frontend
         env:
-          E2E_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_e2e?sslmode=disable&synchronous_commit=off
+          # libpq (psql) rejects server GUCs such as synchronous_commit as URI
+          # query parameters; carry it in PGOPTIONS instead, which both psql
+          # and pgx (e2e-bootstrap) honor.
+          E2E_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_e2e?sslmode=disable
+          PGOPTIONS: '-c synchronous_commit=off'
           E2E_STATE_DIR: ${{ runner.temp }}/rdtools-e2e
+          # Test-only loopback OIDC IdP fixture so the browser SSO handoff spec runs
+          # instead of skipping; production feature defaults are unchanged.
+          E2E_OIDC_IDP: '1'
         run: |
+          # The pilot P06/P07 spec needs the loopback OIDC IdP fixture and a way
+          # to seed its local account (psql on PATH or E2E_PG_CONTAINER). Without
+          # either it would skip silently while this job stays green, so both
+          # prerequisites are asserted here before the browser suite starts.
+          test "$E2E_OIDC_IDP" = "1"
+          if ! command -v psql > /dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          psql --version
+          psql "$E2E_DATABASE_URL" -v ON_ERROR_STOP=1 -tAc 'select 1'
           files="$(node ../.github/scripts/e2e-shard.mjs ${{ matrix.shard }} 3)"
           echo "shard ${{ matrix.shard }}/3: $files"
-          npx playwright test $files
+          # The JSON report feeds the no-silent-skip assertion below.
+          PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/playwright-${{ matrix.shard }}.json" \
+            npx playwright test $files --reporter=list,json,html
+      - name: Assert the pilot OIDC/psql spec ran without skips
+        # e2e-shard.mjs places e2e/pilot-p06-p07.spec.ts in shard 1.
+        if: matrix.shard == 1
+        working-directory: frontend
+        env:
+          REPORT: ${{ runner.temp }}/playwright-1.json
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.env.REPORT, 'utf8'));
+          const specs = [];
+          const walk = (suite, inherited) => {
+            const file = suite.file ?? inherited;
+            for (const spec of suite.specs ?? []) {
+              specs.push({ file: spec.file ?? file, title: spec.title, tests: spec.tests ?? [] });
+            }
+            for (const child of suite.suites ?? []) walk(child, file);
+          };
+          for (const suite of report.suites ?? []) walk(suite, '');
+          const pilot = specs.filter((spec) => /pilot-p06-p07\.spec\.ts$/.test(spec.file ?? ''));
+          const problems = [];
+          if (pilot.length !== 3) problems.push('expected 3 pilot tests, found ' + pilot.length);
+          for (const spec of pilot) {
+            for (const test of spec.tests) {
+              const results = test.results ?? [];
+              const last = results[results.length - 1];
+              if (!last || last.status !== 'passed' || test.status === 'skipped') {
+                problems.push(spec.title + ': ' + test.status + ' (' + results.map((r) => r.status).join(',') + ')');
+              }
+            }
+          }
+          if (problems.length) {
+            console.error('pilot spec did not run to completion without skips:');
+            for (const problem of problems) console.error(' - ' + problem);
+            process.exit(1);
+          }
+          console.log('pilot spec: ' + pilot.length + ' tests, all executed and passed');
+          NODE
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -416,4 +516,5 @@ jobs:
           path: |
             frontend/e2e-artifacts/
             frontend/e2e-report/
+            frontend/playwright-report/
           if-no-files-found: ignore

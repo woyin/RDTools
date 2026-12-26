@@ -20,6 +20,9 @@ func recordWorkItemCreation(ctx context.Context, tx pgx.Tx, userID string, entry
 	if item.ProjectID == nil {
 		return nil
 	}
+	if err := runGenericRules(ctx, tx, item, "work_item.created"); err != nil {
+		return err
+	}
 	_, err := EnqueueWorkItemAutomationTx(ctx, tx, item.ProjectID, item.ID, item.Revision, "work_item_created", entrypoint)
 	return err
 }
@@ -71,6 +74,13 @@ func recordWorkItemUpdate(ctx context.Context, tx pgx.Tx, userID string, email C
 	}
 	if item.ProjectID == nil {
 		return nil
+	}
+	events := []string{"work_item.updated"}
+	if statusChanged {
+		events = append(events, "work_item.status_changed")
+	}
+	if err := runGenericRules(ctx, tx, item, events...); err != nil {
+		return err
 	}
 	project := *item.ProjectID
 	actor, err := workItemActorName(ctx, tx, userID)

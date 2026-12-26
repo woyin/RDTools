@@ -57,3 +57,46 @@ func TestHandlerDispatchesSprintRoutes(t *testing.T) {
 		})
 	}
 }
+
+// TestHandlerDispatchesWave2RouteGroups proves the seven wave-2 registration
+// calls are wired into the real mux (Q1) and reach their own handlers without
+// a ServeMux pattern conflict. Unauthenticated requests answer 401 from the
+// route's own auth guard; SCIM answers 404 because the zero Config keeps SCIM
+// disabled, which is the documented fail-closed behavior.
+func TestHandlerDispatchesWave2RouteGroups(t *testing.T) {
+	handler := New(config.Config{}, nil).Handler()
+	id := "11111111-1111-4111-8111-111111111111"
+	cases := []struct {
+		name   string
+		method string
+		target string
+		want   int
+	}{
+		{"process templates list", http.MethodGet, "/api/v1/process-templates", http.StatusUnauthorized},
+		{"process templates item", http.MethodGet, "/api/v1/process-templates/" + id, http.StatusUnauthorized},
+		{"team norms", http.MethodGet, "/api/v1/teams/" + id + "/norms", http.StatusUnauthorized},
+		{"scim users disabled", http.MethodGet, "/api/v1/scim/v2/Users", http.StatusNotFound},
+		{"scim config disabled", http.MethodGet, "/api/v1/scim/v2/ServiceProviderConfig", http.StatusNotFound},
+		{"organizations list", http.MethodGet, "/api/v1/enterprise/organizations", http.StatusUnauthorized},
+		{"organization isolation", http.MethodPut, "/api/v1/enterprise/organizations/" + id + "/isolation", http.StatusUnauthorized},
+		{"ai finops report", http.MethodGet, "/api/v1/enterprise/projects/" + id + "/ai-finops", http.StatusUnauthorized},
+		{"ai finops rate", http.MethodPut, "/api/v1/enterprise/projects/" + id + "/ai-finops/rate", http.StatusUnauthorized},
+		{"ai effort inputs list", http.MethodGet, "/api/v1/projects/" + id + "/ai-effort-inputs", http.StatusUnauthorized},
+		{"ai effort input item", http.MethodPut, "/api/v1/ai-effort-inputs/" + id, http.StatusUnauthorized},
+		{"agent runs list", http.MethodGet, "/api/v1/agent-runs", http.StatusUnauthorized},
+		{"agent run trace", http.MethodGet, "/api/v1/agent-runs/" + id + "/trace", http.StatusUnauthorized},
+		{"agent run events", http.MethodGet, "/api/v1/agent-runs/" + id + "/events", http.StatusUnauthorized},
+		{"admin system health", http.MethodGet, "/api/v1/admin/system-health", http.StatusUnauthorized},
+		{"unknown agent-runs tail", http.MethodGet, "/api/v1/agent-runs/" + id + "/nope", http.StatusNotFound},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			handler.ServeHTTP(recorder, httptest.NewRequest(testCase.method, testCase.target, nil))
+			if recorder.Code != testCase.want {
+				t.Fatalf("%s %s = %d, want %d (body %q)",
+					testCase.method, testCase.target, recorder.Code, testCase.want, recorder.Body.String())
+			}
+		})
+	}
+}

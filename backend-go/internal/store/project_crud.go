@@ -69,6 +69,10 @@ func projectCRUDOne(ctx context.Context, q Querier, sql, missing string, args ..
 	return rows[0], nil
 }
 func projectCRUDAuthorize(ctx context.Context, q Querier, p authz.Principal, id, action string, lock bool) (map[string]any, error) {
+	org, err := authz.OrganizationScope(ctx, q, p)
+	if err != nil {
+		return nil, err
+	}
 	sql := `SELECT ` + projectCRUDColumns + ` FROM projects WHERE id=$1::uuid`
 	if lock {
 		sql += ` FOR UPDATE`
@@ -76,6 +80,15 @@ func projectCRUDAuthorize(ctx context.Context, q Querier, p authz.Principal, id,
 	project, err := projectCRUDOne(ctx, q, sql, "项目不存在", id)
 	if err != nil {
 		return nil, err
+	}
+	if org != "" {
+		var projectOrg *string
+		if err := q.QueryRow(ctx, `SELECT organization_id::text FROM projects WHERE id=$1::uuid`, id).Scan(&projectOrg); err != nil {
+			return nil, err
+		}
+		if projectOrg == nil || *projectOrg != org {
+			return nil, RuleError{Status: 404, Detail: "项目不存在"}
+		}
 	}
 	return project, authz.EnsureProjectPermission(ctx, q, p, &id, authz.ResourceProjects, action)
 }
@@ -90,11 +103,19 @@ func (s *Store) ProjectCRUDGet(ctx context.Context, p authz.Principal, id, actio
 // non-admin sees only owned projects and projects where they are a member. It is
 // read-only.
 func (s *Store) ProjectCRUDList(ctx context.Context, p authz.Principal, portfolio, status *string, skip, limit int) ([]map[string]any, error) {
+	org, err := authz.OrganizationScope(ctx, s, p)
+	if err != nil {
+		return nil, err
+	}
 	sql := `SELECT ` + projectCRUDColumns + ` FROM projects WHERE true`
 	args := []any{}
 	if !p.IsAdmin {
 		args = append(args, p.UserID)
 		sql += ` AND (owner_id=$1::uuid OR id IN(SELECT project_id FROM project_members WHERE user_id=$1::uuid))`
+	}
+	if org != "" {
+		args = append(args, org)
+		sql += ` AND ` + authz.OrganizationClause("projects.organization_id", fmt.Sprintf("$%d", len(args)))
 	}
 	if portfolio != nil {
 		args = append(args, *portfolio)
@@ -138,43 +159,21 @@ func (s *Store) ProjectCRUDCreate(ctx context.Context, p authz.Principal, data m
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	key, _ := data["key"].(string)
-	if key != "" {
-		var exists bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM projects WHERE key=$1)`, key).Scan(&exists); err != nil {
-			return nil, err
-		}
-		if exists {
-			return nil, RuleError{Status: 409, Detail: "项目Key已存在"}
-		}
-	} else {
-		base := ProjectCRUDKeyBase(data["name"].(string))
-		rows, err := tx.Query(ctx, `SELECT key FROM projects WHERE key LIKE $1`, base+"%")
-		if err != nil {
-			return nil, err
-		}
-		used := map[string]bool{}
-		for rows.Next() {
-			var existing string
-			if err = rows.Scan(&existing); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			used[existing] = true
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return nil, err
-		}
-		key = base
-		for n := 2; used[key]; n++ {
-			key = fmt.Sprintf("%s%d", base, n)
-		}
+	tpl, err := projectCreateTemplate(ctx, tx, data)
+	if err != nil {
+		return nil, err
+	}
+	callerOrg, err := projectCreateCallerOrg(ctx, tx, p.UserID)
+	if err != nil {
+		return nil, err
+	}
+	key, err := projectCreateKey(ctx, tx, data)
+	if err != nil {
+		return nil, err
 	}
 	// service.create_project intentionally does not copy working_days or
 	// block_on_dependencies from ProjectCreate: database/model defaults win.
-	project, err := projectCRUDOne(ctx, tx, `INSERT INTO projects(id,name,key,description,status,portfolio_id,owner_id,next_work_item_number,event_sequence,working_days,block_on_dependencies,ai_settings,created_at,updated_at) VALUES(gen_random_uuid(),$1,$2,$3,$4,$5::uuid,$6::uuid,1,0,'[0,1,2,3,4]',false,'{}',now(),now()) RETURNING `+projectCRUDColumns, "项目不存在", data["name"], key, data["description"], data["status"], data["portfolio_id"], p.UserID)
+	project, err := projectCRUDOne(ctx, tx, `INSERT INTO projects(id,name,key,description,status,portfolio_id,owner_id,organization_id,next_work_item_number,event_sequence,working_days,block_on_dependencies,ai_settings,created_at,updated_at) VALUES(gen_random_uuid(),$1,$2,$3,$4,$5::uuid,$6::uuid,$7::uuid,1,0,'[0,1,2,3,4]',false,'{}',now(),now()) RETURNING `+projectCRUDColumns, "项目不存在", data["name"], key, data["description"], data["status"], data["portfolio_id"], p.UserID, nullableUUIDPtr(callerOrg))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -183,22 +182,205 @@ func (s *Store) ProjectCRUDCreate(ctx context.Context, p authz.Principal, data m
 		return nil, err
 	}
 	id := project["id"].(string)
-	for i, def := range []struct{ key, name, category string }{{"needs_triage", "待整理", "todo"}, {"needs_review", "待评审", "todo"}, {"ready_for_planning", "待排期", "todo"}, {"in_progress", "进行中", "in_progress"}, {"needs_validation", "待验证", "in_progress"}, {"done", "已完成", "done"}, {"closed", "已关闭", "done"}} {
-		if _, err = tx.Exec(ctx, `INSERT INTO workflow_statuses(id,project_id,key,name,category,position,is_system,is_active,created_at,updated_at) VALUES(gen_random_uuid(),$1::uuid,$2,$3,$4,$5,true,true,now(),now())`, id, def.key, def.name, def.category, (i+1)*10); err != nil {
-			return nil, err
-		}
+	statuses := defaultProjectTemplateStatuses()
+	if tpl != nil && len(tpl.WorkflowStatuses) > 0 {
+		statuses = tpl.WorkflowStatuses
 	}
-	var board string
-	err = tx.QueryRow(ctx, `INSERT INTO kanban_boards(id,project_id,name,description,board_type,is_active,show_cycle_time,show_lead_time,show_throughput,show_cfd,created_at,updated_at) VALUES(gen_random_uuid(),$1::uuid,'默认看板','项目创建时自动生成的默认看板','project',true,true,true,true,true,now(),now()) RETURNING id::text`, id).Scan(&board)
+	if err = projectCreateStatuses(ctx, tx, id, statuses); err != nil {
+		return nil, err
+	}
+	columns := defaultProjectTemplateColumns()
+	if tpl != nil && len(tpl.KanbanColumns) > 0 {
+		columns = tpl.KanbanColumns
+	}
+	if err = projectCreateBoard(ctx, tx, id, columns); err != nil {
+		return nil, err
+	}
+	processID, appliedStages, err := projectCreateProcess(ctx, tx, id, tpl)
 	if err != nil {
 		return nil, err
 	}
-	for i, c := range DefaultColumns() {
-		if _, err = tx.Exec(ctx, `INSERT INTO kanban_columns(id,board_id,name,status_key,statuses,wip_limit,sort_order,is_done_column,is_blocked_column,created_at,updated_at) VALUES(gen_random_uuid(),$1::uuid,$2,$3,$4::json,$5,$6,$7,false,now(),now())`, board, c.Name, c.StatusKey, EncodingStatusList(c.Statuses), c.WIPLimit, i, c.IsDoneColumn); err != nil {
+	gatePolicy := map[string]any{}
+	if tpl != nil && len(tpl.GateConfig) > 0 {
+		gatePolicy = tpl.GateConfig
+		if err = insertProjectDoDPolicyFromGateConfig(ctx, tx, id, project["portfolio_id"], p.UserID, tpl.GateConfig); err != nil {
 			return nil, err
 		}
 	}
+	appliedRoles, err := projectCreateRoles(ctx, tx, id, tpl)
+	if err != nil {
+		return nil, err
+	}
+	if tpl != nil {
+		project["template_applied"] = map[string]any{
+			"workflow_statuses": statuses,
+			"kanban_columns":    columns,
+			"process_id":        processID,
+			"stages":            appliedStages,
+			"gate_policy":       gatePolicy,
+			"role_permissions":  appliedRoles,
+		}
+	}
 	return project, tx.Commit(ctx)
+}
+
+// projectCreateTemplate loads and validates an optional template_id.
+func projectCreateTemplate(ctx context.Context, q Querier, data map[string]any) (*projectTemplateSettings, error) {
+	templateID, ok := data["template_id"].(string)
+	if !ok || templateID == "" {
+		return nil, nil
+	}
+	loaded, err := loadProjectTemplateConfig(ctx, q, templateID)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateTemplateRolePermissions(loaded.RolePermissions); err != nil {
+		return nil, err
+	}
+	return &loaded, nil
+}
+
+func projectCreateCallerOrg(ctx context.Context, q Querier, userID string) (*string, error) {
+	var org *string
+	err := q.QueryRow(ctx, `SELECT organization_id::text FROM users WHERE id=$1::uuid`, userID).Scan(&org)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return org, err
+}
+
+// projectCreateKey validates a caller key or derives a free one.
+func projectCreateKey(ctx context.Context, q Querier, data map[string]any) (string, error) {
+	key, _ := data["key"].(string)
+	if key != "" {
+		var exists bool
+		if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM projects WHERE key=$1)`, key).Scan(&exists); err != nil {
+			return "", err
+		}
+		if exists {
+			return "", RuleError{Status: 409, Detail: "项目Key已存在"}
+		}
+		return key, nil
+	}
+	base := ProjectCRUDKeyBase(data["name"].(string))
+	rows, err := q.Query(ctx, `SELECT key FROM projects WHERE key LIKE $1`, base+"%")
+	if err != nil {
+		return "", err
+	}
+	used := map[string]bool{}
+	for rows.Next() {
+		var existing string
+		if err = rows.Scan(&existing); err != nil {
+			rows.Close()
+			return "", err
+		}
+		used[existing] = true
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return "", err
+	}
+	key = base
+	for n := 2; used[key]; n++ {
+		key = fmt.Sprintf("%s%d", base, n)
+	}
+	return key, nil
+}
+
+func projectCreateStatuses(ctx context.Context, q Querier, projectID string, statuses []map[string]any) error {
+	for i, def := range statuses {
+		key := templateString(def, "key")
+		name := templateString(def, "name")
+		category := templateString(def, "category")
+		position := templateInt(def, "position", (i+1)*10)
+		if key == "" {
+			key = fmt.Sprintf("status_%d", i+1)
+		}
+		if name == "" {
+			name = key
+		}
+		if category == "" {
+			category = "todo"
+		}
+		if _, err := q.Exec(ctx, `INSERT INTO workflow_statuses(id,project_id,key,name,category,position,is_system,is_active,created_at,updated_at) VALUES(gen_random_uuid(),$1::uuid,$2,$3,$4,$5,true,true,now(),now())`, projectID, key, name, category, position); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func projectCreateBoard(ctx context.Context, q Querier, projectID string, columns []map[string]any) error {
+	var board string
+	if err := q.QueryRow(ctx, `INSERT INTO kanban_boards(id,project_id,name,description,board_type,is_active,show_cycle_time,show_lead_time,show_throughput,show_cfd,created_at,updated_at) VALUES(gen_random_uuid(),$1::uuid,'默认看板','项目创建时自动生成的默认看板','project',true,true,true,true,true,now(),now()) RETURNING id::text`, projectID).Scan(&board); err != nil {
+		return err
+	}
+	for i, column := range columns {
+		name := templateString(column, "name")
+		statusKey := templateString(column, "status_key")
+		statusesList := templateStringList(column["statuses"])
+		wipLimit := templateNullableInt(column["wip_limit"])
+		isDone := templateBool(column, "is_done_column", false)
+		if _, err := q.Exec(ctx, `INSERT INTO kanban_columns(id,board_id,name,status_key,statuses,wip_limit,sort_order,is_done_column,is_blocked_column,created_at,updated_at) VALUES(gen_random_uuid(),$1::uuid,$2,$3,$4::json,$5,$6,$7,false,now(),now())`, board, name, statusKey, EncodingStatusList(statusesList), wipLimit, i, isDone); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// projectCreateProcess creates the template process and its stages, returning
+// the new process id (nil when the template has no process) and applied stages.
+func projectCreateProcess(ctx context.Context, q Querier, projectID string, tpl *projectTemplateSettings) (any, []map[string]any, error) {
+	appliedStages := []map[string]any{}
+	if tpl == nil || len(tpl.ProcessStages) == 0 {
+		return nil, appliedStages, nil
+	}
+	methodology := tpl.ProcessMethodology
+	if methodology == "" {
+		methodology = "scrum"
+	}
+	var pid string
+	if err := q.QueryRow(ctx, `INSERT INTO development_processes(id,project_id,name,methodology,status,description,policy) VALUES(gen_random_uuid(),$1::uuid,$2,$3,'active',$4,NULL) RETURNING id::text`, projectID, methodology+" 研发流程", methodology, "基于项目模板生成的研发流程").Scan(&pid); err != nil {
+		return nil, nil, err
+	}
+	for _, stage := range tpl.ProcessStages {
+		stageData := map[string]any{}
+		for _, field := range []string{"name", "stage_type", "description", "entry_criteria", "exit_criteria", "wip_limit", "sort_order", "gate_role"} {
+			if value, ok := stage[field]; ok {
+				stageData[field] = value
+			}
+		}
+		if _, ok := stageData["stage_type"]; !ok {
+			stageData["stage_type"] = "custom"
+		}
+		if _, ok := stageData["sort_order"]; !ok {
+			stageData["sort_order"] = float64(0)
+		}
+		if _, err := insertProcessStage(ctx, q, pid, stageData); err != nil {
+			return nil, nil, err
+		}
+		appliedStages = append(appliedStages, stageData)
+	}
+	return pid, appliedStages, nil
+}
+
+// projectCreateRoles writes the template role overrides and returns them.
+func projectCreateRoles(ctx context.Context, q Querier, projectID string, tpl *projectTemplateSettings) ([]map[string]any, error) {
+	applied := []map[string]any{}
+	if tpl == nil {
+		return applied, nil
+	}
+	for _, entry := range tpl.RolePermissions {
+		role := templateString(entry, "role")
+		resource := templateString(entry, "resource")
+		action := templateString(entry, "action")
+		allowed := templateBool(entry, "allowed", false)
+		if _, err := q.Exec(ctx, `INSERT INTO role_permissions (id, project_id, role, resource, action, allowed, created_at, updated_at) VALUES (gen_random_uuid(), $1::uuid, $2, $3, $4, $5, now(), now()) ON CONFLICT (project_id, role, resource, action) DO UPDATE SET allowed=EXCLUDED.allowed, updated_at=now()`, projectID, role, resource, action, allowed); err != nil {
+			return nil, err
+		}
+		applied = append(applied, map[string]any{"role": role, "resource": resource, "action": action, "allowed": allowed})
+	}
+	return applied, nil
 }
 
 // ProjectCRUDTransitionAllowed reports whether a project may move from one

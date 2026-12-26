@@ -74,6 +74,21 @@ func syntheticCell(
 	}
 }
 
+// recordPermissionAudit writes one audit row per matrix change so a privilege
+// grant can always be traced to the administrator who made it. Action is
+// "permission.update" for both the upsert and the flip; operation tells them
+// apart. A write failure never fails the permission change itself.
+func (s *Server) recordPermissionAudit(r *http.Request, actorID *string, operation string, item store.RolePermission) {
+	_ = s.store.RecordAudit(r.Context(), store.AuditEntry{
+		UserID: actorID, Action: "permission.update", EntityType: "role_permission", EntityID: &item.ID,
+		Changes: map[string]any{
+			"operation": operation, "project_id": item.ProjectID, "role": item.Role,
+			"resource": item.Resource, "action": item.Action, "allowed": item.Allowed,
+		},
+		IPAddress: stringPointer(auditClientIP(r)), UserAgent: auditUserAgent(r),
+	})
+}
+
 // getPermissionMatrix ports permissions.router.get_permission_matrix: a
 // project matrix needs settings.administer on that project, the global matrix
 // needs a global admin, and a read never writes default rows.
@@ -196,6 +211,7 @@ func (s *Server) upsertPermission(w http.ResponseWriter, r *http.Request) {
 		s.writePermissionError(w, err)
 		return
 	}
+	s.recordPermissionAudit(r, &user.ID, "upsert", item)
 	writeJSON(w, http.StatusOK, toRolePermissionResponse(item))
 }
 
@@ -238,5 +254,6 @@ func (s *Server) updatePermission(w http.ResponseWriter, r *http.Request) {
 		s.writePermissionError(w, err)
 		return
 	}
+	s.recordPermissionAudit(r, &user.ID, "update", updated)
 	writeJSON(w, http.StatusOK, toRolePermissionResponse(updated))
 }

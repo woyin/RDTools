@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -39,18 +40,69 @@ func agentJSON(raw any) any {
 	return nil
 }
 
+// RedactAgentValue masks secret-looking keys, bounds array sizes and truncates
+// oversized strings in agent trace payloads before they leave the store.
+func RedactAgentValue(value any) any { return sanitizeCodingEvent(value) }
+
+var (
+	agentBearerPattern   = regexp.MustCompile("(?i)\\b(Bearer|Basic)\\s+[A-Za-z0-9._~+/=-]{4,}")
+	agentInlineSecret    = regexp.MustCompile("(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|secret|token|password|passwd|authorization)\\s*[:=]\\s*(\"[^\"]*\"|'[^']*'|[^\\s,;&]+)")
+	agentURLCredentials  = regexp.MustCompile("(?i)(https?://[^/\\s:@]+:)[^/\\s@]+@")
+	agentPrivateKeyBlock = regexp.MustCompile("(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----")
+	agentTokenPrefix     = regexp.MustCompile("\\b(sk-[A-Za-z0-9_-]{8,}|sk_(live|test)_[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{5,})")
+)
+
+// sensitiveAgentKey reports whether a payload key names a credential. Keys are
+// compared after removing separators so api_key, apiKey and x-api-key all match.
+func sensitiveAgentKey(key string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(key))
+	normalized = strings.NewReplacer("_", "", "-", "", " ", "", ".", "").Replace(normalized)
+	if normalized == "" {
+		return false
+	}
+	for _, marker := range []string{"password", "passwd", "secret", "credential", "cookie", "authorization"} {
+		if strings.Contains(normalized, marker) {
+			return true
+		}
+	}
+	if normalized == "token" || strings.HasSuffix(normalized, "token") {
+		return true
+	}
+	for _, suffix := range []string{"apikey", "privatekey", "accesskey", "secretkey", "sessionid"} {
+		if strings.HasSuffix(normalized, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+// redactInlineSecrets masks credential patterns embedded in free-form text.
+func redactInlineSecrets(text string) string {
+	text = agentPrivateKeyBlock.ReplaceAllString(text, "***")
+	text = agentURLCredentials.ReplaceAllString(text, "${1}***@")
+	text = agentBearerPattern.ReplaceAllStringFunc(text, func(match string) string {
+		fields := strings.Fields(match)
+		if len(fields) >= 2 {
+			return fields[0] + " ***"
+		}
+		return "***"
+	})
+	text = agentInlineSecret.ReplaceAllString(text, "$1=***")
+	text = agentTokenPrefix.ReplaceAllString(text, "***")
+	return text
+}
+
 func sanitizeCodingEvent(value any) any {
 	switch node := value.(type) {
 	case map[string]any:
 		for key, item := range node {
-			switch strings.ToLower(key) {
-			case "token", "secret", "password", "api_key", "authorization", "private_key":
+			if sensitiveAgentKey(key) {
 				if item != nil {
 					node[key] = "***"
 				}
-			default:
-				node[key] = sanitizeCodingEvent(item)
+				continue
 			}
+			node[key] = sanitizeCodingEvent(item)
 		}
 	case []any:
 		node = node[:min(len(node), 200)]
@@ -58,13 +110,30 @@ func sanitizeCodingEvent(value any) any {
 			node[i] = sanitizeCodingEvent(item)
 		}
 		return node
+	case map[string]string:
+		for key, item := range node {
+			if sensitiveAgentKey(key) {
+				node[key] = "***"
+			} else {
+				node[key] = redactInlineSecrets(item)
+			}
+		}
+		return node
+	case []string:
+		node = node[:min(len(node), 200)]
+		for i, item := range node {
+			node[i] = redactInlineSecrets(item)
+		}
+		return node
 	case string:
+		node = redactInlineSecrets(node)
 		if len(node) > 20000 {
 			chars := []rune(node)
 			if len(chars) > 20000 {
 				return string(chars[:20000]) + "...[truncated]"
 			}
 		}
+		return node
 	}
 	return value
 }

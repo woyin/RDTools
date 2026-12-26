@@ -7,7 +7,7 @@
  * the user's input and offers a refresh).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { activitiesApi, attachmentsApi, commentsApi, gitIntegrationApi, teamsApi, watchesApi, workItemsApi } from '../../api/client';
 import { currentUserId, rememberRecentWorkItem } from '../../lib/recentWorkItems';
 import MarkdownEditor from '../../components/MarkdownEditor';
@@ -17,9 +17,9 @@ import TimeTrackingPanel from './TimeTrackingPanel';
 import RequirementAIPanel from './RequirementAIPanel';
 import DuplicateWarning from '../../components/DuplicateWarning';
 import PlanningAssociationsPanel from './PlanningAssociationsPanel';
-import TaskBookExportButton from './TaskBookExportButton';
-import AcceptanceEvidencePanel from './AcceptanceEvidencePanel';
+import DetailSections from './DetailSections';
 import { describeApiError } from '../../lib/apiError';
+import AdmissionDialog, { admissionFrom, type Admission } from '../../components/AdmissionDialog';
 
 type WorkItem = {
   id: string;
@@ -109,6 +109,11 @@ export default function WorkItemDetailPage() {
 export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: string; itemId?: string; onChanged?: () => void }) {
   const key = itemKey;
   const navigate = useNavigate();
+  const location = useLocation();
+  // Track the live query string without adding it to the load effect deps
+  // (section switches must not re-request the item).
+  const searchRef = useRef(location.search);
+  searchRef.current = location.search;
 
   const [item, setItem] = useState<WorkItem | null>(null);
   const [errorKind, setErrorKind] = useState<'not_found' | 'forbidden' | null>(null);
@@ -123,6 +128,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
   const [gitLinks, setGitLinks] = useState<Array<{ id: string; link_type: string; external_id: string; title: string; url?: string | null; branch?: string | null; author?: string | null; integration_name: string; provider: string }>>([]);
   const [gitLinksError, setGitLinksError] = useState('');
   const [conflict, setConflict] = useState(false);
+  const [admission, setAdmission] = useState<Admission | null>(null);
   const [saveError, setSaveError] = useState('');
   const [copied, setCopied] = useState(false);
   // JR-U08: manual watch/unwatch of this item.
@@ -195,6 +201,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
     };
 
     (async () => {
+      setAdmission(null);
       setErrorKind(null);
       setLinkActionError('');
       try {
@@ -203,7 +210,8 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
         const data = res.data as WorkItem;
         if (!itemId && !aliasRedirected.current && data.canonical_key && data.canonical_key.toLowerCase() !== key.toLowerCase()) {
           aliasRedirected.current = true;
-          navigate(`/browse/${data.canonical_key}`, { replace: true });
+          // Keep section and other query params when jumping from an alias key.
+          navigate(`/browse/${data.canonical_key}${searchRef.current}`, { replace: true });
           return;
         }
         applyItem(data);
@@ -286,6 +294,11 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
       applyItem(res.data as WorkItem);
       onChanged?.();
     } catch (err) {
+      const admissionError = admissionFrom(err, item.id);
+      if (admissionError) {
+        setAdmission(admissionError);
+        return;
+      }
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 409) setConflict(true);
       setSaveError(`保存失败：${describeApiError(err)}`);
@@ -576,13 +589,15 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
           <p className="text-sm text-gray-400">暂无关联提交、分支或 PR。请在 Git 提交信息、分支名或 PR 标题/描述中加入事项编号。</p>
         ) : null}
       </section>
-      <TaskBookExportButton item={{ id: item.id, key: item.key, revision: item.revision }} />
-      <AcceptanceEvidencePanel workItemId={item.id} revision={item.revision ?? 1} />
-      <RequirementAIPanel
-        workItemId={item.id}
-        projectId={item.project_id}
-        sourceRevision={item.revision ?? 1}
-        acceptanceItems={item.acceptance_items}
+      <DetailSections
+        key={item.id}
+        item={{
+          id: item.id,
+          key: item.key,
+          revision: item.revision,
+          project_id: item.project_id,
+          acceptance_items: item.acceptance_items,
+        }}
         onUpdated={(updated) => {
           if (updated && typeof updated === 'object' && 'id' in updated) applyItem(updated as WorkItem);
           void workItemsApi.children(item.id).then((response) => setChildren(response.data || [])).catch(() => undefined);
@@ -734,6 +749,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
 
   return (
     <div className="p-6 max-w-6xl mx-auto text-gray-900 dark:text-gray-100" data-testid="work-item-detail-page">
+      {admission && <AdmissionDialog key={admission.itemId} admission={admission} onClose={() => setAdmission(null)} />}
       {conflict && (
         <div className="mb-4 rounded border border-amber-300 bg-amber-50 dark:bg-amber-900/30 px-4 py-2 text-sm text-amber-800 dark:text-amber-200 flex items-center justify-between" data-testid="conflict-banner">
           <span>事项已被其他人更新，你的修改尚未保存且未丢失。</span>

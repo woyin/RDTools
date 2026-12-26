@@ -49,7 +49,7 @@ func AutomationKey(dedupe string) string {
 // Key derives the idempotency key for the project, job kind, and scheduling window.
 func Key(project, kind string, window time.Time) (string, error) {
 	switch kind {
-	case DailySnapshot, AIHealth:
+	case DailySnapshot, AIHealth, AnomalyScan:
 		return project + ":" + kind + ":" + Day(window).Format("2006-01-02"), nil
 	case WorkspaceSweep:
 		return project + ":" + kind + ":" + SweepWindow(window).Format("20060102T1504Z"), nil
@@ -81,6 +81,9 @@ func Validate(project, key string, raw []byte) (Payload, error) {
 	aligned := Day(p.ScheduledFor)
 	if p.Kind == WorkspaceSweep {
 		aligned = SweepWindow(p.ScheduledFor)
+	}
+	if p.Kind == AnomalyScan {
+		aligned = AnomalyWindow(p.ScheduledFor)
 	}
 	if !p.ScheduledFor.Equal(aligned) || expected != key {
 		return p, errors.New("scheduled task window or key mismatch")
@@ -154,6 +157,13 @@ func TickTx(ctx context.Context, tx pgx.Tx, now time.Time, catchUpDays int) (int
 			}
 		}
 		created, e := Enqueue(ctx, tx, p, WorkspaceSweep, SweepWindow(now), false)
+		if e != nil {
+			return 0, e
+		}
+		if created {
+			count++
+		}
+		created, e = Enqueue(ctx, tx, p, AnomalyScan, AnomalyWindow(now), false)
 		if e != nil {
 			return 0, e
 		}

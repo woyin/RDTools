@@ -69,6 +69,8 @@ func (s *Store) HandleScheduledTask(ctx context.Context, tx pgx.Tx, lease Schedu
 		out.Sweep = &stats
 	case scheduler.AIAutomation:
 		e = ErrAutomationNotImplemented
+	case scheduler.AnomalyScan:
+		_, e = s.ScanProjectAnomaliesTx(ctx, tx, project)
 	}
 	if e != nil {
 		return out, e

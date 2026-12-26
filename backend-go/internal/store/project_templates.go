@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
 const projectTemplateJSON = `to_jsonb(t) - 'updated_at' || jsonb_build_object(
@@ -117,6 +119,268 @@ func (s *Store) DeleteProjectTemplate(ctx context.Context, id string) error {
 	}
 	if !deleted {
 		return ErrNotFound
+	}
+	return nil
+}
+
+// ErrTemplateUnavailable reports an unknown or inactive project template when
+// previewing or creating a project from it.
+var ErrTemplateUnavailable = errors.New("project template unavailable")
+
+// projectTemplateSettings is the decoded configuration a project template
+// contributes to project creation and preview.
+type projectTemplateSettings struct {
+	TemplateType       string
+	WorkflowStatuses   []map[string]any
+	KanbanColumns      []map[string]any
+	ProcessMethodology string
+	ProcessStages      []map[string]any
+	GateConfig         map[string]any
+	RolePermissions    []map[string]any
+}
+
+func decodeTemplateConfig(raw *string) map[string]any {
+	if raw == nil || strings.TrimSpace(*raw) == "" || *raw == "null" {
+		return nil
+	}
+	var out map[string]any
+	if json.Unmarshal([]byte(*raw), &out) != nil {
+		return nil
+	}
+	return out
+}
+
+func asMapList(value any) []map[string]any {
+	entries, ok := value.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(entries))
+	for _, entry := range entries {
+		if item, ok := entry.(map[string]any); ok {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func loadProjectTemplateConfig(ctx context.Context, q Querier, id string) (projectTemplateSettings, error) {
+	var cfg projectTemplateSettings
+	var active bool
+	var workflow, board, process, gate, role *string
+	err := q.QueryRow(ctx, `SELECT template_type, coalesce(is_active, false), workflow_config::text, board_config::text, process_config::text, gate_config::text, role_config::text FROM project_templates WHERE id=$1::uuid`, id).
+		Scan(&cfg.TemplateType, &active, &workflow, &board, &process, &gate, &role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return projectTemplateSettings{}, ErrTemplateUnavailable
+	}
+	if err != nil {
+		return projectTemplateSettings{}, err
+	}
+	if !active {
+		return projectTemplateSettings{}, ErrTemplateUnavailable
+	}
+	if decoded := decodeTemplateConfig(workflow); decoded != nil {
+		cfg.WorkflowStatuses = asMapList(decoded["statuses"])
+	}
+	if decoded := decodeTemplateConfig(board); decoded != nil {
+		cfg.KanbanColumns = asMapList(decoded["columns"])
+	}
+	if decoded := decodeTemplateConfig(process); decoded != nil {
+		cfg.ProcessMethodology, _ = decoded["methodology"].(string)
+		cfg.ProcessStages = asMapList(decoded["stages"])
+	}
+	cfg.GateConfig = decodeTemplateConfig(gate)
+	cfg.RolePermissions = []map[string]any{}
+	if decoded := decodeTemplateConfig(role); decoded != nil {
+		cfg.RolePermissions = asMapList(decoded["permissions"])
+	}
+	return cfg, nil
+}
+
+func defaultProjectTemplateStatuses() []map[string]any {
+	return []map[string]any{
+		{"key": "needs_triage", "name": "待整理", "category": "todo", "position": 10},
+		{"key": "needs_review", "name": "待评审", "category": "todo", "position": 20},
+		{"key": "ready_for_planning", "name": "待排期", "category": "todo", "position": 30},
+		{"key": "in_progress", "name": "进行中", "category": "in_progress", "position": 40},
+		{"key": "needs_validation", "name": "待验证", "category": "in_progress", "position": 50},
+		{"key": "done", "name": "已完成", "category": "done", "position": 60},
+		{"key": "closed", "name": "已关闭", "category": "done", "position": 70},
+	}
+}
+
+func defaultProjectTemplateColumns() []map[string]any {
+	out := make([]map[string]any, 0, 4)
+	for _, column := range DefaultColumns() {
+		entry := map[string]any{
+			"name": column.Name, "status_key": column.StatusKey,
+			"statuses": column.Statuses, "is_done_column": column.IsDoneColumn,
+		}
+		if column.WIPLimit != nil {
+			entry["wip_limit"] = *column.WIPLimit
+		} else {
+			entry["wip_limit"] = nil
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
+// PreviewProjectTemplate resolves what a project template would create without
+// writing anything. An unknown or inactive template returns
+// ErrTemplateUnavailable.
+func (s *Store) PreviewProjectTemplate(ctx context.Context, templateID string) (map[string]any, error) {
+	cfg, err := loadProjectTemplateConfig(ctx, s, templateID)
+	if err != nil {
+		return nil, err
+	}
+	statuses := cfg.WorkflowStatuses
+	if len(statuses) == 0 {
+		statuses = defaultProjectTemplateStatuses()
+	}
+	columns := cfg.KanbanColumns
+	if len(columns) == 0 {
+		columns = defaultProjectTemplateColumns()
+	}
+	stages := cfg.ProcessStages
+	if stages == nil {
+		stages = []map[string]any{}
+	}
+	gate := cfg.GateConfig
+	if gate == nil {
+		gate = map[string]any{}
+	}
+	permissions := cfg.RolePermissions
+	if permissions == nil {
+		permissions = []map[string]any{}
+	}
+	methodology := cfg.ProcessMethodology
+	if methodology == "" {
+		methodology = "scrum"
+	}
+	return map[string]any{
+		"template_id":       templateID,
+		"template_type":     cfg.TemplateType,
+		"workflow_statuses": statuses,
+		"kanban_columns":    columns,
+		"process":           map[string]any{"methodology": methodology, "stages": stages},
+		"gate_policy":       gate,
+		"role_permissions":  permissions,
+	}, nil
+}
+
+// validateTemplateRolePermissions rejects role overrides that write an owner
+// row or grant a permission the creating owner does not hold (for example an
+// explicit-only resource such as ai_finops).
+func templateString(entry map[string]any, key string) string {
+	value, _ := entry[key].(string)
+	return value
+}
+
+func templateBool(entry map[string]any, key string, fallback bool) bool {
+	if value, ok := entry[key].(bool); ok {
+		return value
+	}
+	return fallback
+}
+
+func templateInt(entry map[string]any, key string, fallback int) int {
+	if value, ok := templateIntValue(entry[key]); ok {
+		return value
+	}
+	return fallback
+}
+
+func templateIntValue(value any) (int, bool) {
+	switch number := value.(type) {
+	case float64:
+		if number == float64(int(number)) {
+			return int(number), true
+		}
+	case int:
+		return number, true
+	}
+	return 0, false
+}
+
+func templateNullableInt(value any) *int {
+	switch number := value.(type) {
+	case float64:
+		if number == float64(int(number)) {
+			converted := int(number)
+			return &converted
+		}
+	case int:
+		converted := number
+		return &converted
+	}
+	return nil
+}
+
+func templateFloat(entry map[string]any, key string, fallback float64) float64 {
+	switch number := entry[key].(type) {
+	case float64:
+		return number
+	case int:
+		return float64(number)
+	}
+	return fallback
+}
+
+func templateStringList(value any) []string {
+	switch list := value.(type) {
+	case []string:
+		return list
+	case []any:
+		out := make([]string, 0, len(list))
+		for _, item := range list {
+			if text, ok := item.(string); ok {
+				out = append(out, text)
+			}
+		}
+		return out
+	}
+	return []string{}
+}
+
+// insertProjectDoDPolicyFromGateConfig writes the project DoD policy a project
+// template's gate_config describes inside the caller's transaction.
+func insertProjectDoDPolicyFromGateConfig(ctx context.Context, q Querier, projectID string, portfolio any, actorID string, gate map[string]any) error {
+	clauses := templateStringList(gate["enabled_clauses"])
+	if len(clauses) == 0 {
+		clauses = defaultDoDClauseKeys()
+	}
+	encoded, err := encodeJSONList(clauses)
+	if err != nil {
+		return err
+	}
+	var portfolioID *string
+	if text, ok := portfolio.(string); ok && text != "" {
+		portfolioID = &text
+	}
+	_, err = q.Exec(ctx, `INSERT INTO project_dod_policies (id, project_id, portfolio_id, enabled_clauses, enforce_on_done, require_spec_gate_on_start, max_pending_reviews_warn, max_pending_reviews_crit, rework_rate_warn_pct, rework_rate_crit_pct, updated_by, created_at, updated_at) VALUES (gen_random_uuid(), $1::uuid, $2::uuid, $3::jsonb, $4, $5, $6, $7, $8, $9, $10::uuid, now(), now())`,
+		projectID, nullableUUIDPtr(portfolioID), encoded,
+		templateBool(gate, "enforce_on_done", true), templateBool(gate, "require_spec_gate_on_start", false),
+		templateInt(gate, "max_pending_reviews_warn", 5), templateInt(gate, "max_pending_reviews_crit", 10),
+		templateFloat(gate, "rework_rate_warn_pct", 15.0), templateFloat(gate, "rework_rate_crit_pct", 25.0), nullableUUIDText(actorID))
+	return err
+}
+
+func validateTemplateRolePermissions(permissions []map[string]any) error {
+	for _, entry := range permissions {
+		role, _ := entry["role"].(string)
+		resource, _ := entry["resource"].(string)
+		action, _ := entry["action"].(string)
+		allowed, hasAllowed := entry["allowed"].(bool)
+		if role != authz.RoleAdmin && role != authz.RoleMember && role != authz.RoleViewer {
+			return RuleError{Status: 422, Detail: "模板角色配置无效：role 只能是 admin/member/viewer"}
+		}
+		if !authz.ValidResource(resource) || !authz.ValidAction(action) || !hasAllowed {
+			return RuleError{Status: 422, Detail: "模板角色配置无效：resource/action/allowed 不合法"}
+		}
+		if allowed && !authz.DefaultAllowed(authz.RoleOwner, resource, action) {
+			return RuleError{Status: 422, Detail: "模板角色配置包含调用者无权授予的权限"}
+		}
 	}
 	return nil
 }

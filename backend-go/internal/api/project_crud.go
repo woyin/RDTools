@@ -46,6 +46,10 @@ func (s *Server) projectCRUDError(w http.ResponseWriter, err error) {
 		writeJSON(w, detail.Status, errorBody{Detail: detail.Detail})
 		return
 	}
+	if errors.Is(err, store.ErrTemplateUnavailable) {
+		writeFieldErrors(w, invalidValue(bodyLoc("template_id"), nil, "项目模板不存在或已停用"))
+		return
+	}
 	s.writeWorkItemError(w, err)
 }
 func (s *Server) projectCRUDUser(w http.ResponseWriter, r *http.Request) (store.User, bool) {

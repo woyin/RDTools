@@ -94,6 +94,16 @@ func (s *Store) ListWorkItems(ctx context.Context, filter WorkItemFilter) ([]Wor
 	if !filter.IsAdmin {
 		args = append(args, filter.ViewerID)
 		conditions = append(conditions, authz.VisibilityClause(fmt.Sprintf("$%d", len(args))))
+		// A caller in a strict organization only sees items of projects that
+		// belong to that organization; items without a project drop out too.
+		org, err := authz.OrganizationScope(ctx, s.pool, authz.Principal{UserID: filter.ViewerID})
+		if err != nil {
+			return nil, err
+		}
+		if org != "" {
+			args = append(args, org)
+			conditions = append(conditions, authz.OrganizationClause("p.organization_id", fmt.Sprintf("$%d", len(args))))
+		}
 	}
 	if filter.PortfolioID != nil {
 		add("w.portfolio_id = $%d::uuid", *filter.PortfolioID)
