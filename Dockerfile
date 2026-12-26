@@ -23,6 +23,9 @@ RUN apk add --no-cache ca-certificates git tzdata && \
     mkdir -p /app/uploads /app/code_agent_workspaces && chown -R rdtools:rdtools /app
 COPY --from=build /out/ /usr/local/bin/
 COPY --from=frontend /frontend/dist /app/static
+# Build outputs inherit source modes; make static assets world-readable so the
+# unprivileged runtime user can serve files such as favicon.svg (not 403).
+RUN chmod -R a+rX /app/static
 ARG GIT_COMMIT=unknown
 ENV RDTOOLS_BUILD_COMMIT=$GIT_COMMIT RDTOOLS_LISTEN_ADDR=:8000
 WORKDIR /app

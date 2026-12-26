@@ -65,6 +65,30 @@ describe('Dashboard remote state honesty (A22)', () => {
     expect(screen.queryByText('用户登录功能优化')).not.toBeInTheDocument();
   });
 
+  it('scopes activity requests to a real project id', async () => {
+    mockedProjects.list.mockResolvedValue(
+      response([{ id: 'p-first', name: '首个项目', key: 'FIRST', status: '进行中' }]),
+    );
+    renderPage();
+    await waitFor(() => expect(mockedActivities.list).toHaveBeenCalledWith('p-1', 10));
+  });
+
+  it('falls back to the first project and skips activities when none exists', async () => {
+    localStorage.removeItem('selectedProjectId');
+    mockedProjects.list.mockResolvedValueOnce(
+      response([{ id: 'p-first', name: '首个项目', key: 'FIRST', status: '进行中' }]),
+    );
+    const first = renderPage();
+    await waitFor(() => expect(mockedActivities.list).toHaveBeenCalledWith('p-first', 10));
+    first.unmount();
+
+    mockedActivities.list.mockClear();
+    mockedProjects.list.mockResolvedValue(response([]));
+    renderPage();
+    await waitFor(() => expect(screen.getAllByText(/暂无/).length).toBe(3));
+    expect(mockedActivities.list).not.toHaveBeenCalled();
+  });
+
   it('a refresh recovers failed panels', async () => {
     mockedProjects.list.mockRejectedValueOnce(new Error('down'));
     mockedWorkItems.list.mockRejectedValueOnce(new Error('down'));

@@ -5,6 +5,7 @@ import { authApi } from '../api/client';
 import { describeApiError } from '../lib/apiError';
 import { readOidcHandoff, stripOidcHandoff } from '../lib/oidcHandoff';
 import useAuth from '../hooks/useAuth';
+import BrandMark from '../components/BrandMark';
 
 interface LoginResponse {
   data: {
@@ -149,9 +150,12 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-100 to-slate-200 dark:from-gray-900 dark:to-gray-800 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-slate-800 dark:text-white">RDTools</h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1">R&D全流程管控工具</p>
+        <div className="flex flex-col items-center text-center mb-8">
+          <div className="flex items-center gap-3">
+            <BrandMark size={44} className="shrink-0 drop-shadow-sm" />
+            <h1 className="text-3xl font-bold text-slate-800 dark:text-white">RDTools</h1>
+          </div>
+          <p className="text-slate-500 dark:text-slate-400 mt-2">R&D全流程管控工具</p>
         </div>
 
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-8">

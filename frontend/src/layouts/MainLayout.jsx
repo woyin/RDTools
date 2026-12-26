@@ -1,4 +1,5 @@
 import { Outlet, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import BrandMark from '../components/BrandMark';
 import {
   BarChart3,
   Bell,
@@ -543,9 +544,12 @@ export default function MainLayout() {
         }`}
       >
         <div className="h-16 flex items-center justify-between px-6 border-b border-slate-700">
-          <div>
-            <h1 className="text-xl font-bold text-white">RDTools</h1>
-            <p className="text-xs text-slate-400">R&D全流程管控</p>
+          <div className="flex items-center gap-2.5">
+            <BrandMark size={34} className="shrink-0" />
+            <div>
+              <h1 className="text-xl font-bold text-white">RDTools</h1>
+              <p className="text-xs text-slate-400">R&D全流程管控</p>
+            </div>
           </div>
           <button
             onClick={() => setSidebarOpen(false)}

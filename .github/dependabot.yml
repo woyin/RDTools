@@ -1,7 +1,11 @@
-# Weekly update of the GitHub Actions the workflows use, bundled into one pull
-# request so the actions cannot fall several major versions behind again.
+# Weekly dependency updates. Routine minor and patch bumps of one ecosystem
+# land in a single grouped pull request so the list stays quiet; a major bump
+# keeps its own pull request because it needs a human read. Dependabot only
+# opens pull requests: nothing is upgraded here and nothing merges itself.
 version: 2
 updates:
+  # The actions the workflows use, bundled into one pull request so the
+  # actions cannot fall several major versions behind again.
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
@@ -12,3 +16,42 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # Frontend npm packages; the manifest and lock file live in frontend/.
+  - package-ecosystem: npm
+    directory: "/frontend"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 4
+    commit-message:
+      prefix: "deps"
+      include: scope
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # Go modules; go.mod and go.sum live in backend-go/.
+  - package-ecosystem: gomod
+    directory: "/backend-go"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 4
+    commit-message:
+      prefix: "deps"
+      include: scope
+    groups:
+      gomod-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # Container base images in the root Dockerfile and compose.yaml.
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps"
+      include: scope
+    groups:
+      docker-minor-patch:
+        update-types: ["minor", "patch"]

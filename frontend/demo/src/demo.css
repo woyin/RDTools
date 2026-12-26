@@ -1,0 +1,39 @@
+@import "../../src/index.css";
+@source "../../src";
+
+/*
+ * W5 移动端触控目标：仅在 <768px 把主要操作控件放大到至少 44x44，
+ * 桌面端（>=768px）保持原有紧凑密度。覆盖范围限定在演示应用根节点 #root 内。
+ */
+@media (max-width: 767px) {
+  #root button,
+  #root select,
+  #root input:not([type="checkbox"]):not([type="radio"]),
+  #root nav[aria-label="演示导航"] a,
+  #root table a,
+  #root a[data-testid^="list-item-link-"] {
+    min-height: 44px;
+  }
+  #root button {
+    min-width: 44px;
+  }
+  #root nav[aria-label="演示导航"] a,
+  #root table a,
+  #root a[data-testid^="list-item-link-"] {
+    display: inline-flex;
+    align-items: center;
+  }
+  #root input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+    flex: none;
+  }
+  #root .demo-check-label {
+    min-height: 44px;
+    align-items: center;
+    cursor: pointer;
+  }
+  #root .demo-check-label input[type="checkbox"] {
+    margin-top: 0;
+  }
+}

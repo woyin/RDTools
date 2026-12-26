@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-labelledby="rdtools-arch-title rdtools-arch-desc">
+  <title id="rdtools-arch-title">RDTools 架构总览</title>
+  <desc id="rdtools-arch-desc">RDTools AI4Coding 研发管理平台分层架构：客户端、Go 接入层、领域与执行层、数据与基础设施、Compose 服务与交付链。颜色随 prefers-color-scheme 自动切换。</desc>
+  <style>
+    :root {
+      --bg: #F8FAFC; --panel: #FFFFFF; --border: #CBD5E1; --fg: #0E1729;
+      --muted: #475569; --accent: #1D4ED8; --accent-soft: #EFF6FF;
+      --accent-border: #93C5FD; --line: #64748B; --amber: #B45309;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0B1220; --panel: #131C33; --border: #2B3A5C; --fg: #F1F5F9;
+        --muted: #94A3B8; --accent: #93C5FD; --accent-soft: #17264D;
+        --accent-border: #2F4E8C; --line: #94A3B8; --amber: #FBBF24;
+      }
+    }
+    text { font-family: 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif; }
+    .bg { fill: var(--bg); }
+    .layer { fill: var(--panel); stroke: var(--border); stroke-width: 1.5; }
+    .layer-label { fill: var(--fg); font-size: 14px; font-weight: 700; }
+    .layer-sub { fill: var(--muted); font-size: 11.5px; }
+    .box { fill: var(--accent-soft); stroke: var(--accent-border); stroke-width: 1.5; }
+    .box-title { fill: var(--fg); font-size: 15px; font-weight: 600; }
+    .box-sub { fill: var(--muted); font-size: 11.5px; }
+    .title { fill: var(--fg); font-size: 27px; font-weight: 800; letter-spacing: -0.3px; }
+    .subtitle { fill: var(--muted); font-size: 13.5px; }
+    .chain-label { fill: var(--fg); font-size: 14px; font-weight: 700; }
+    .chain-sub { fill: var(--muted); font-size: 11.5px; }
+    .chain-box { fill: var(--panel); stroke: var(--amber); stroke-width: 1.5; }
+    .chain-text { fill: var(--fg); font-size: 13px; font-weight: 600; }
+    .arrow { stroke: var(--line); stroke-width: 1.6; fill: none; }
+  </style>
+  <defs>
+    <marker id="rd-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" style="fill:var(--line)"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1200" height="800"/>
+  <text class="title" x="40" y="46">RDTools 架构总览</text>
+  <text class="subtitle" x="40" y="70">AI4Coding 研发管理平台 · Go 1.26 后端 + React 19 前端 + PostgreSQL 17 / Redis · 13 个可选功能模块由 RDTOOLS_FEATURES__&lt;NAME&gt;=true 开启</text>
+
+  <!-- L1 clients -->
+  <rect class="layer" x="28" y="92" width="1144" height="92" rx="16"/>
+  <text class="layer-label" x="44" y="130">客户端</text>
+  <text class="layer-sub" x="44" y="148">Clients</text>
+  <rect class="box" x="170" y="112" width="310" height="56" rx="10"/>
+  <text class="box-title" x="186" y="136">Web UI</text>
+  <text class="box-sub" x="186" y="155">React 19 · Vite 8 · Tailwind 4 · 61 个页面</text>
+  <rect class="box" x="508" y="112" width="310" height="56" rx="10"/>
+  <text class="box-title" x="524" y="136">MCP 客户端</text>
+  <text class="box-sub" x="524" y="155">AI 编码代理 · cmd/mcp 工具调用</text>
+  <rect class="box" x="846" y="112" width="310" height="56" rx="10"/>
+  <text class="box-title" x="862" y="136">REST 调用方 / CLI</text>
+  <text class="box-sub" x="862" y="155">/api/v1 · OpenAPI 路由契约</text>
+  <path class="arrow" d="M600 184V200" marker-end="url(#rd-arrow)"/>
+
+  <!-- L2 access -->
+  <rect class="layer" x="28" y="204" width="1144" height="112" rx="16"/>
+  <text class="layer-label" x="44" y="240">接入层</text>
+  <text class="layer-sub" x="44" y="258">cmd/server · Go 1.26</text>
+  <rect class="box" x="170" y="224" width="230" height="76" rx="10"/>
+  <text class="box-title" x="186" y="252">api</text>
+  <text class="box-sub" x="186" y="272">REST /api/v1</text>
+  <text class="box-sub" x="186" y="288">OpenAPI · 路由契约</text>
+  <rect class="box" x="418" y="224" width="230" height="76" rx="10"/>
+  <text class="box-title" x="434" y="252">authz</text>
+  <text class="box-sub" x="434" y="272">RBAC / ABAC · SCIM</text>
+  <text class="box-sub" x="434" y="288">MFA · 会话</text>
+  <rect class="box" x="666" y="224" width="230" height="76" rx="10"/>
+  <text class="box-title" x="682" y="252">rql</text>
+  <text class="box-sub" x="682" y="272">RQL 查询语言</text>
+  <text class="box-sub" x="682" y="288">解析 · 编译 · 过滤</text>
+  <rect class="box" x="914" y="224" width="230" height="76" rx="10"/>
+  <text class="box-title" x="930" y="252">security</text>
+  <text class="box-sub" x="930" y="272">出站策略 · 加密</text>
+  <text class="box-sub" x="930" y="288">审计 · 凭据隔离</text>
+  <path class="arrow" d="M600 316V332" marker-end="url(#rd-arrow)"/>
+
+  <!-- L3 domain -->
+  <rect class="layer" x="28" y="336" width="1144" height="112" rx="16"/>
+  <text class="layer-label" x="44" y="372">领域与执行</text>
+  <text class="layer-sub" x="44" y="390">worker · scheduler</text>
+  <rect class="box" x="170" y="356" width="230" height="76" rx="10"/>
+  <text class="box-title" x="186" y="384">ai · aicomplete</text>
+  <text class="box-sub" x="186" y="404">AI4Coding 双闸门</text>
+  <text class="box-sub" x="186" y="420">草稿评审 · 建议生成</text>
+  <rect class="box" x="418" y="356" width="230" height="76" rx="10"/>
+  <text class="box-title" x="434" y="384">execution · scheduler</text>
+  <text class="box-sub" x="434" y="404">工作流执行 · 定时任务</text>
+  <text class="box-sub" x="434" y="420">自动化 · 队列消费</text>
+  <rect class="box" x="666" y="356" width="230" height="76" rx="10"/>
+  <text class="box-title" x="682" y="384">eventhints · outboundhttp</text>
+  <text class="box-sub" x="682" y="404">事件提示 · 出站 HTTP</text>
+  <text class="box-sub" x="682" y="420">白名单 · 重试</text>
+  <rect class="box" x="914" y="356" width="230" height="76" rx="10"/>
+  <text class="box-title" x="930" y="384">store · migrate</text>
+  <text class="box-sub" x="930" y="404">仓储 · 迁移图</text>
+  <text class="box-sub" x="930" y="420">版本校验 · testdb</text>
+  <path class="arrow" d="M600 448V464" marker-end="url(#rd-arrow)"/>
+
+  <!-- L4 data -->
+  <rect class="layer" x="28" y="468" width="1144" height="96" rx="16"/>
+  <text class="layer-label" x="44" y="502">数据与基础设施</text>
+  <text class="layer-sub" x="44" y="520">compose 卷</text>
+  <rect class="box" x="170" y="488" width="230" height="64" rx="10"/>
+  <text class="box-title" x="186" y="514">PostgreSQL 17</text>
+  <text class="box-sub" x="186" y="534">主数据 · 迁移图</text>
+  <rect class="box" x="418" y="488" width="230" height="64" rx="10"/>
+  <text class="box-title" x="434" y="514">Redis</text>
+  <text class="box-sub" x="434" y="534">队列 · 缓存 · 锁</text>
+  <rect class="box" x="666" y="488" width="230" height="64" rx="10"/>
+  <text class="box-title" x="682" y="514">uploads / workspaces</text>
+  <text class="box-sub" x="682" y="534">附件与工作区（本机卷）</text>
+  <rect class="box" x="914" y="488" width="230" height="64" rx="10"/>
+  <text class="box-title" x="930" y="514">emailoutbox</text>
+  <text class="box-sub" x="930" y="534">邮件外发队列（可选）</text>
+  <path class="arrow" d="M600 564V580" marker-end="url(#rd-arrow)"/>
+
+  <!-- L5 compose -->
+  <rect class="layer" x="28" y="584" width="1144" height="92" rx="16"/>
+  <text class="layer-label" x="44" y="622">Compose 服务</text>
+  <text class="layer-sub" x="44" y="640">rdtools-quickstart</text>
+  <rect class="box" x="170" y="602" width="126" height="58" rx="10"/>
+  <text class="box-title" x="182" y="628">postgres</text>
+  <text class="box-sub" x="182" y="646">:5432</text>
+  <rect class="box" x="310" y="602" width="126" height="58" rx="10"/>
+  <text class="box-title" x="322" y="628">redis</text>
+  <text class="box-sub" x="322" y="646">:6379</text>
+  <rect class="box" x="450" y="602" width="126" height="58" rx="10"/>
+  <text class="box-title" x="462" y="628">migrate</text>
+  <text class="box-sub" x="462" y="646">一次性</text>
+  <rect class="box" x="590" y="602" width="126" height="58" rx="10"/>
+  <text class="box-title" x="602" y="628">backend</text>
+  <text class="box-sub" x="602" y="646">127.0.0.1:8080</text>
+  <rect class="box" x="730" y="602" width="126" height="58" rx="10"/>
+  <text class="box-title" x="742" y="628">worker</text>
+  <text class="box-sub" x="742" y="646">执行</text>
+  <rect class="box" x="870" y="602" width="126" height="58" rx="10"/>
+  <text class="box-title" x="882" y="628">scheduler</text>
+  <text class="box-sub" x="882" y="646">定时</text>
+  <rect class="box" x="1010" y="602" width="126" height="58" rx="10"/>
+  <text class="box-title" x="1022" y="628">mcp</text>
+  <text class="box-sub" x="1022" y="646">工具服务</text>
+
+  <!-- delivery chain -->
+  <text class="chain-label" x="44" y="724">交付链</text>
+  <text class="chain-sub" x="44" y="742">GitHub Actions</text>
+  <rect class="chain-box" x="170" y="700" width="130" height="48" rx="10"/>
+  <text class="chain-text" x="235" y="729" text-anchor="middle">ci.yml</text>
+  <path class="arrow" d="M300 724H340" marker-end="url(#rd-arrow)"/>
+  <rect class="chain-box" x="344" y="700" width="230" height="48" rx="10"/>
+  <text class="chain-text" x="459" y="729" text-anchor="middle">container-images.yml</text>
+  <path class="arrow" d="M574 724H614" marker-end="url(#rd-arrow)"/>
+  <rect class="chain-box" x="618" y="700" width="300" height="48" rx="10"/>
+  <text class="chain-text" x="768" y="729" text-anchor="middle">GHCR ghcr.io/woyin/rdtools-oss</text>
+  <path class="arrow" d="M918 724H958" marker-end="url(#rd-arrow)"/>
+  <rect class="chain-box" x="962" y="700" width="130" height="48" rx="10"/>
+  <text class="chain-text" x="1027" y="729" text-anchor="middle">cd.yml</text>
+</svg>

@@ -8,8 +8,10 @@ on:
     types: [completed]
     branches: [main, master]
   push:
+    # Version tags only: a tag publishes semantic version image tags after the
+    # step below proves the tagged commit already passed CI on the default branch.
     tags:
-      - "v*"
+      - "v[0-9]*.[0-9]*.[0-9]*"
   workflow_dispatch:
     inputs:
       # A commit that CI verified on the default branch, for a caller that
@@ -84,6 +86,34 @@ jobs:
             exit 1
           fi
           echo "$passed successful CI run(s) of ${SHA:0:7}"
+      # A version tag publishes only when the tagged commit is already part of
+      # the default branch and passed CI there as a push: a tag on an unverified
+      # or side-branch commit, and a pull request, can publish nothing.
+      - name: Require a verified default-branch commit for a version tag
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ steps.rev.outputs.sha }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          printf '%s\n' "$TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$' || {
+            echo "::error::not a semantic version tag: $TAG"
+            exit 1
+          }
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$DEFAULT...$SHA" --jq .status)"
+          case "$status" in
+            behind|identical) ;;
+            *) echo "::error::$TAG points to ${SHA:0:7}, which is not on $DEFAULT"; exit 1 ;;
+          esac
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&per_page=30" \
+            --jq '[.workflow_runs[] | select(.name == "CI" and .conclusion == "success" and .event == "push" and .head_branch == "'"$DEFAULT"'")] | length')"
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::no successful CI run of ${SHA:0:7} on $DEFAULT; nothing is published"
+            exit 1
+          fi
+          echo "$passed successful CI run(s) of ${SHA:0:7} on $DEFAULT"
       - name: Checkout
         uses: actions/checkout@v7
         with:

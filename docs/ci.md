@@ -8,10 +8,12 @@ All workflows live in `.github/workflows/`. This page is the map for reading a r
 | Workflow | Runs | Purpose |
 |---|---|---|
 | `CI` | every pull request, every push to `master`, by hand (`workflow_dispatch` on any ref) | build, vet, static gates, tests with real PostgreSQL and Redis, Docker sandbox integration, browser E2E |
-| `Container image` | after a green `CI` of a push to `master`, on `v*` tags, by hand | build the image, boot it with the root `compose.yaml`, publish to `ghcr.io/woyin/rdtools-oss` |
+| `Container image` | after a green `CI` of a push to `master`, on semantic version tags (`vX.Y.Z`), by hand | build the image, boot it with the root `compose.yaml`, publish to `ghcr.io/woyin/rdtools-oss`; a tag publishes only a commit `CI` already verified on `master` |
+| `Release` | on semantic version tags (`vX.Y.Z`), or by hand with a tag input | create the GitHub Release and its generated notes for a commit `CI` already verified on `master`; never builds an image or deploys |
 | `CD` | called by `Container image` after publication for green default-branch CI, or by hand | verify the image tag for the supplied commit, call the deploy webhook, check readiness |
+| `Pages` | push to `master` of the public repository, or by hand on `master` | build the documentation portal and synthetic-data demo, check the artifact allowlist, deploy to GitHub Pages at `/RDTools/` and `/RDTools/demo/`; never a pull request, tag or other repository |
 | `Merge when green` | `/merge` comment by the owner | merge a pull request only after every check passed |
-| Dependabot | weekly | pull requests for GitHub Actions and npm dependencies |
+| Dependabot | weekly | pull requests for GitHub Actions, npm, Go modules and Docker base images |
 
 ## What CI runs
 
@@ -27,6 +29,30 @@ All workflows live in `.github/workflows/`. This page is the map for reading a r
 | Delivery image | the image builds, has no Python, boots as a stack (pull requests and manual runs only; never on a push) |
 | Workflow build provenance guard | every `docker/build-push-action` step sets `provenance: false`, `DOCKER_BUILD_SUMMARY=false`, `DOCKER_BUILD_RECORD_UPLOAD=false` and `BUILDX_NO_DEFAULT_ATTESTATIONS=true`, so no build record, summary or provenance attestation can embed the GitHub event payload |
 
+### Documentation site and demo on GitHub Pages
+
+`pages.yml` publishes only from the public repository `woyin/RDTools` on its
+default branch: both jobs require `github.repository == 'woyin/RDTools'`,
+`github.event.repository.private == false`, `github.ref == 'refs/heads/master'`
+and `github.event_name != 'pull_request'`, so a pull request, tag, fork or the
+private repository can never reach the upload or deploy. The build job holds
+`contents: read` only; the deploy job alone holds `pages: write` and
+`id-token: write` in the `github-pages` environment, and deployments never
+cancel each other. `node --test .github/scripts/workflow-pages.test.mjs` runs
+before the build and enforces these boundaries.
+
+The demo is built to a temporary directory with `DEMO_OUT`, then
+`scripts/build-oss-site.mjs --stitch` assembles the portal and demo under one
+tree; `.github/scripts/pages-site-whitelist.mjs` must pass before
+`actions/upload-pages-artifact` uploads it. The published site loads no
+external data and the demo runs on synthetic localStorage data only.
+
+`frontend/dist-demo/` is generated output and never committed: the demo build
+writes a `*` `.gitignore` into it, `frontend/.gitignore` lists `dist-demo`,
+and `frontend/eslint.config.js` ignores it in `globalIgnores`, so a local Pages
+build never changes `git status` or breaks `npm run lint`. The demo source in
+`frontend/demo/` stays linted.
+
 ### Image namespace and public pull requests
 
 All executable publishing, compose and deployment defaults target
@@ -38,6 +64,17 @@ requires an owner comment; and `container-images.yml` publishes only for a green
 `CI` of a push to the default branch of this repository, so an untrusted pull
 request can neither write a package nor reach `CD`. `.github/scripts/workflow-image-namespace.test.mjs`
 enforces this in CI.
+
+### Version tags, release notes and package visibility
+
+A semantic version tag (`vX.Y.Z`, optional `-prerelease`) is the release marker. Two independent workflows react to it and neither deploys:
+
+- `Container image` publishes the version image tags (`X.Y.Z`, `X.Y`, `sha-<7>`) to `ghcr.io/woyin/rdtools-oss` only after proving the tagged commit is reachable from the default branch and already passed `CI` as a push to it; the build inspection and compose acceptance journey run first.
+- `Release` creates the GitHub Release with `gh release create --generate-notes`, categorized by `.github/release.yml`, under the same proof. It never checks out tag content, holds only `contents: write` plus `actions: read` to read the CI runs, and never calls `CD`.
+
+Both paths are idempotent: re-running the same tag rebuilds the same image tags, and an existing release is left unchanged instead of failing. No tag build reaches production: the `deploy` job of `Container image` and `cd.yml` require a `workflow_run` of a default-branch push, so a tag or a manual run never calls the deploy webhook. `.github/scripts/workflow-image-namespace.test.mjs` enforces the tag gate, the release permissions and the idempotent release step.
+
+GHCR package visibility does not inherit the repository's: a package first published from a personal account starts private. The owner changes `ghcr.io/woyin/rdtools-oss` to public once in the package settings; until then anonymous pulls fail and hosts authenticate with a `read:packages` token (see `deploy/README.md`).
 
 ### Image builds and personal data
 
@@ -106,8 +143,9 @@ require `github.event.workflow_run.event == 'push'`,
 `head_repository.full_name == github.repository` and
 `head_branch == github.event.repository.default_branch`, so a pull request
 (including a fork or a branch named like the default branch) cannot publish or
-deploy; it otherwise runs on `v*` tags or manual dispatch; `cd.yml` runs only by
-manual dispatch or `workflow_call`. Keep the branch until the run is read, then
+deploy; it otherwise runs on semantic version tags (which must name a commit
+`CI` already verified on the default branch) or manual dispatch; `cd.yml` runs
+only by manual dispatch or `workflow_call`. Keep the branch until the run is read, then
 delete it if it is no longer needed.
 
 For a PR adding or modifying at most 20 standalone `frontend/src/__tests__/**/*.test.*` files only, one Vitest job runs those files. Type checking, linting, API verification and the frontend build still run. The image and browser jobs skip this case. Renames, deletions, helpers and mixed source changes keep the normal matrix. A mismatch with the event's base or head SHA triggers all checks. Run `node .github/scripts/test-impact.mjs` from the repository root with Bash and jq to replay the classifier offline.
@@ -154,5 +192,6 @@ a successful `CI` run; `git config core.hooksPath .githooks` enables it.
 | Browser shard fails at the `psql` probe | `invalid URI query parameter: "synchronous_commit"` means the probe passed a server GUC in the URI; strip it or use `PGOPTIONS` as above |
 | `Assert the pilot OIDC/psql spec ran without skips` failed | read its printed problems: wrong test count, a non-`passed` last result, or a skipped test means a fixture prerequisite was missing, not that the suite passed |
 | `Container image` skipped | the `CI` run of that commit did not succeed |
+| `Container image` or `Release` failed at the tag gate | the tagged commit has no successful `CI` push run on the default branch, or the tag is not `vX.Y.Z` |
 | `CD` failed while waiting | the `sha-<commit>` tag is missing; read the `Container image` run of the same commit |
 | `/merge` did nothing | the comment must be exactly `/merge`, by the repository owner, on an open pull request |

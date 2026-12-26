@@ -1,0 +1,96 @@
+name: Pages
+
+# Publishes the public documentation portal (/RDTools/) and the synthetic-data
+# demo (/RDTools/demo/) with GitHub's official Pages actions. Only a push to
+# the default branch of the public repository, or a manual run on that branch,
+# deploys: no pull request, no tag and no other repository can reach the deploy
+# job. The build reads the checked-out tree only and the published site loads
+# no external data; the artifact passes an allowlist check before upload.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+# One Pages deployment at a time; a running deployment is never cancelled.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+  # Both entries are served from the project site sub-path.
+  PAGES_BASE: '/RDTools/'
+  DEMO_BASE: '/RDTools/demo/'
+
+jobs:
+  build:
+    name: Build the documentation site and demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Public repository only, default branch only, never a pull request.
+    if: github.repository == 'woyin/RDTools' && github.event.repository.private == false && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository without persisting credentials
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the locked frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run the Pages workflow guard
+        run: node --test .github/scripts/workflow-pages.test.mjs
+
+      - name: Build the demo into a temporary directory
+        working-directory: frontend
+        env:
+          DEMO_OUT: ${{ runner.temp }}/rdtools-demo-app
+        run: node node_modules/vite/bin/vite.js build --config demo/vite.config.js
+
+      - name: Build the documentation portal and stitch both trees
+        env:
+          SITE_OUT: ${{ runner.temp }}/rdtools-oss-site
+          SITE_STITCH: ${{ runner.temp }}/rdtools-pages/dist-demo
+          DEMO_APP: ${{ runner.temp }}/rdtools-demo-app
+        run: |
+          node scripts/build-oss-site.mjs --out "$SITE_OUT" --stitch "$SITE_STITCH" --demo-app "$DEMO_APP"
+          node .github/scripts/pages-site-whitelist.mjs "$SITE_STITCH"
+
+      - name: Upload the Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/rdtools-pages/dist-demo
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.repository == 'woyin/RDTools' && github.event.repository.private == false && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Deploy the uploaded artifact
+        id: deployment
+        uses: actions/deploy-pages@v5

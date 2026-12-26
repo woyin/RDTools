@@ -8,7 +8,9 @@
 
 ## 主机准备
 
-主机需要 Docker 与 compose 插件。镜像发布到 GHCR 包 `ghcr.io/woyin/rdtools-oss`。公开仓库下该包默认匿名可拉取；若把它设为私有，主机先用有 `read:packages` 权限的令牌登录一次：
+主机需要 Docker 与 compose 插件。镜像发布到 GHCR 包 `ghcr.io/woyin/rdtools-oss`。
+
+GHCR 包的可见性不继承仓库：个人账户首次发布的包默认是 private，匿名拉取会失败。仓库所有者需在包设置里把 `ghcr.io/woyin/rdtools-oss` 的 visibility 改为 Public 一次（属远端操作）；在改公开之前，或决定保持私有时，主机先用有 `read:packages` 权限的令牌登录一次：
 
 ```sh
 echo "<token>" | docker login ghcr.io -u <github-user> --password-stdin
@@ -30,6 +32,17 @@ RDTOOLS_IMAGE_TAG=sha-abc1234 deploy/deploy.sh --env-file /etc/rdtools/productio
 ```
 
 脚本拉取镜像、先跑迁移、重启全部服务，等到就绪探针通过才返回 0；失败时打印迁移与后端日志并以非 0 退出。
+
+## 版本发布
+
+版本标签 `vX.Y.Z`（可带 `-prerelease` 后缀）是发布标记，触发两条互不依赖的流水线，均不自动部署：
+
+| 触发 | 产物 | 前提 |
+|---|---|---|
+| `Container image` 的版本标签路径 | `ghcr.io/woyin/rdtools-oss` 的 `X.Y.Z`、`X.Y`、`sha-<7>` 镜像标签 | 标签指向的提交在默认分支上，且已有该提交的成功 `CI` 推送运行 |
+| `Release` 工作流 | GitHub Release 与自动生成的 Release Notes（按 `.github/release.yml` 分类） | 同上 |
+
+重跑同一标签是幂等的：镜像标签按同一提交重建，已存在的 Release 保持不变。版本标签构建不会调用 `CD`，生产部署仍只由默认分支推送后的成功 `CI` 触发（见下文）。
 
 首个管理员：
 

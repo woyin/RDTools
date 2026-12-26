@@ -1,0 +1,16 @@
+# Quickstart override layered on the root compose.yaml (OSS03).
+#
+# Only two things change for the local quickstart, everything else (services,
+# volumes, healthchecks, build) is reused verbatim from the root file:
+#   1. the published backend port binds to 127.0.0.1 loopback, never 0.0.0.0;
+#   2. AI provider keys stay empty (set in the generated env file) so no request
+#      leaves the machine.
+#
+# Usage (see scripts/quickstart.sh):
+#   docker compose -p rdtools-quickstart \
+#     -f compose.yaml -f deploy/quickstart/compose.override.yaml \
+#     --env-file ~/.config/rdtools-quickstart/quickstart.env up -d --build
+services:
+  backend:
+    ports: !override
+      - "127.0.0.1:${RDTOOLS_PORT:-8080}:8000"

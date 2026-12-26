@@ -1,0 +1,74 @@
+name: Dependency review
+
+# Reviews the dependency changes a public pull request proposes and guards the
+# Dependabot configuration. It is independent of CI so a pull request that only
+# touches manifests, workflows or this configuration is still reviewed. Nothing
+# here writes to the repository, publishes, upgrades a dependency or merges.
+on:
+  pull_request:
+    paths:
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - 'backend-go/go.mod'
+      - 'backend-go/go.sum'
+      - 'Dockerfile'
+      - 'compose.yaml'
+      - '.github/workflows/**'
+      - '.github/dependabot.yml'
+      - '.github/scripts/dependency-config.test.mjs'
+  push:
+    branches: [main, master]
+    paths:
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - 'backend-go/go.mod'
+      - 'backend-go/go.sum'
+      - 'Dockerfile'
+      - 'compose.yaml'
+      - '.github/workflows/**'
+      - '.github/dependabot.yml'
+      - '.github/scripts/dependency-config.test.mjs'
+  workflow_dispatch:
+
+# A newer push supersedes the review of the older one.
+concurrency:
+  group: dependency-review-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  review:
+    name: Review dependency changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # The action compares the dependency graph of the base and head commits.
+      # Pull request code is never checked out or executed, and commenting on
+      # the pull request would need pull-requests: write, so the summary stays
+      # out of the pull request and the check result carries the verdict.
+      - name: Dependency review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: never
+
+  config:
+    name: Dependency configuration guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Verify the Dependabot configuration and the review boundary
+        run: node --test .github/scripts/dependency-config.test.mjs

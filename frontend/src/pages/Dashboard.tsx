@@ -77,9 +77,14 @@ export default function Dashboard() {
     setActivityState('loading');
 
     // Projects panel
+    let activityProjectId = localStorage.getItem('selectedProjectId') || undefined;
     try {
       const projRes = await projectsApi.list();
-      setProjects(projRes.data?.slice(0, 5) ?? []);
+      const projectData = projRes.data ?? [];
+      setProjects(projectData.slice(0, 5));
+      if (!activityProjectId && projectData[0]?.id != null) {
+        activityProjectId = String(projectData[0].id);
+      }
       setProjectState('ready');
     } catch {
       setProjectState('error');
@@ -94,13 +99,19 @@ export default function Dashboard() {
       setRequirementState('error');
     }
 
-    // Activity panel
-    try {
-      const actRes = await activitiesApi.list(null as unknown as string, 10);
-      setActivities(actRes.data?.slice(0, 8) ?? []);
+    // Activity panel — the API requires a real project scope (project_id);
+    // without any project there is nothing to show, not a failed request.
+    if (!activityProjectId) {
+      setActivities([]);
       setActivityState('ready');
-    } catch {
-      setActivityState('error');
+    } else {
+      try {
+        const actRes = await activitiesApi.list(activityProjectId, 10);
+        setActivities(actRes.data?.slice(0, 8) ?? []);
+        setActivityState('ready');
+      } catch {
+        setActivityState('error');
+      }
     }
   };
 

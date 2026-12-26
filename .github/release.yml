@@ -1,0 +1,34 @@
+# Configuration for GitHub's automatically generated release notes.
+# Read by `gh release create --generate-notes` in .github/workflows/release.yml.
+# Labels are matched as a union; the catch-all keeps every other change in the
+# notes instead of dropping it.
+changelog:
+  exclude:
+    authors:
+      - dependabot[bot]
+      - github-actions[bot]
+  categories:
+    - title: "Breaking changes / 破坏性变更"
+      labels:
+        - breaking
+        - breaking-change
+    - title: "Features / 新功能"
+      labels:
+        - feature
+        - enhancement
+    - title: "Fixes / 修复"
+      labels:
+        - bug
+        - fix
+    - title: "Documentation / 文档"
+      labels:
+        - documentation
+        - docs
+    - title: "CI, build and dependencies / 流水线、构建与依赖"
+      labels:
+        - ci
+        - build
+        - dependencies
+    - title: "Other changes / 其他变更"
+      labels:
+        - "*"

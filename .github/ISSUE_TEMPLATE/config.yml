@@ -1,0 +1,13 @@
+# 问题模板配置 / Issue template configuration
+# 空白 issue 允许创建，便于无法套用模板的情况。Blank issues stay enabled for cases no template fits.
+blank_issues_enabled: true
+contact_links:
+  - name: "安全漏洞报告 / Report a security vulnerability"
+    url: "https://github.com/woyin/RDTools/blob/master/SECURITY.md"
+    about: "请勿在公开 issue 中披露漏洞细节。Do not disclose vulnerability details in a public issue."
+  - name: "贡献指南 / Contributing guide"
+    url: "https://github.com/woyin/RDTools/blob/master/CONTRIBUTING.md"
+    about: "提交 PR 前请先阅读。Read before opening a pull request."
+  - name: "项目治理 / Governance"
+    url: "https://github.com/woyin/RDTools/blob/master/GOVERNANCE.md"
+    about: "了解决策与维护方式。Learn how decisions are made."

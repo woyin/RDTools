@@ -1,0 +1,93 @@
+name: Release
+
+# A version tag is the release marker. This workflow writes the GitHub Release
+# and its generated notes for exactly that tag and nothing else: it never
+# builds an image (Container image does), never deploys and never pushes.
+on:
+  push:
+    tags:
+      - "v[0-9]*.[0-9]*.[0-9]*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing version tag to release, for example v1.2.3"
+        required: true
+        default: ""
+
+# One release per tag and never cancel halfway: a retry finishes the same release.
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  notes:
+    name: Release notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Write only release notes; actions: read proves the tag names a commit
+      # that CI already verified on the default branch.
+      contents: write
+      actions: read
+    steps:
+      - name: Resolve and validate the version tag
+        id: tag
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then tag="$INPUT_TAG"; else tag="$REF_NAME"; fi
+          printf '%s\n' "$tag" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$' || {
+            echo "::error::not a semantic version tag: $tag"
+            exit 1
+          }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # Only a commit that is part of the default branch and already passed CI
+      # there as a push can be released. A tag on an unverified or side-branch
+      # commit, and a pull request, can never create a release.
+      - name: Require a successful CI run of the tagged default-branch commit
+        id: verified
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
+          test -n "$sha" || { echo "::error::tag $TAG does not resolve to a commit"; exit 1; }
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$DEFAULT...$sha" --jq .status)"
+          case "$status" in
+            behind|identical) ;;
+            *) echo "::error::$TAG points to ${sha:0:7}, which is not on $DEFAULT"; exit 1 ;;
+          esac
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$sha&per_page=30" \
+            --jq '[.workflow_runs[] | select(.name == "CI" and .conclusion == "success" and .event == "push" and .head_branch == "'"$DEFAULT"'")] | length')"
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::no successful CI run of ${sha:0:7} on $DEFAULT; no release is created"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "$passed successful CI run(s) of ${sha:0:7} on $DEFAULT"
+
+      # Idempotent: a retry of the same tag finds the release it already wrote
+      # and leaves it unchanged instead of failing on a duplicate. No checkout:
+      # the tag's content is never executed, and the notes come from GitHub.
+      - name: Create the release with generated notes
+        env:
+          TAG: ${{ steps.verified.outputs.tag }}
+          SHA: ${{ steps.verified.outputs.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "release $TAG already exists for ${SHA:0:7}; leaving it unchanged"
+            exit 0
+          fi
+          gh release create "$TAG" --title "$TAG" --verify-tag --generate-notes
+          echo "release $TAG created for ${SHA:0:7}"
