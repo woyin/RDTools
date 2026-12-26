@@ -1,4 +1,4 @@
-import '@testing-library/jest-dom';
+import '@testing-library/jest-dom/vitest';
 
 // Node 25+ exposes an experimental `localStorage` global that is undefined
 // unless started with a persistence flag. Install a deterministic in-memory
