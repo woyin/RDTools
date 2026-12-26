@@ -8,7 +8,7 @@ runs:
       env:
         CONFIG: ${{ hashFiles('frontend/package*.json', 'frontend/tsconfig*.json', 'frontend/eslint.config.*') }}
       run: echo "prefix=checks-v1-${RUNNER_OS}-${RUNNER_ARCH}-$(node -v)-${CONFIG}-" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v6
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/rdtools-checks
         key: ${{ steps.key.outputs.prefix }}${{ hashFiles('frontend/src/**', 'frontend/e2e/**', 'frontend/scripts/**', 'frontend/*.js', 'frontend/*.ts') }}

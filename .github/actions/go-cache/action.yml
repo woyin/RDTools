@@ -7,7 +7,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-go@v7
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version-file: backend-go/go.mod
         cache: false
@@ -22,7 +22,7 @@ runs:
         echo "key=${prefix}${DEPS}-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
         echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
         echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache/restore@v6
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: cache
       with:
         path: |
@@ -44,7 +44,7 @@ runs:
       shell: bash
       working-directory: backend-go
       run: go test -race -count=1 -run '^$' ./...
-    - uses: actions/cache/save@v6
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       if: inputs.populate == 'true' && steps.cache.outputs.cache-hit != 'true'
       with:
         path: |

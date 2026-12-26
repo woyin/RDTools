@@ -68,12 +68,14 @@ Details and supported environment variables (`RDTOOLS_QUICKSTART_HOME`, `RDTOOLS
 `ghcr.io/woyin/rdtools-oss` is Public and can be pulled anonymously (single-platform `linux/amd64`, verified; `arm64` requires emulation):
 
 ```sh
+docker pull ghcr.io/woyin/rdtools-oss:0.1.1        # pinned to patch release v0.1.1 (commit 807ca12)
+docker pull ghcr.io/woyin/rdtools-oss:sha-807ca12   # pinned to the verified commit 807ca12
 docker pull ghcr.io/woyin/rdtools-oss:0.1.0        # pinned to the first release v0.1.0 (commit ecbcc47)
-docker pull ghcr.io/woyin/rdtools-oss:sha-ecbcc47   # pinned to the verified commit ecbcc47
+docker pull ghcr.io/woyin/rdtools-oss:sha-ecbcc47   # pinned to the verified commit ecbcc47 (v0.1.0)
 docker pull ghcr.io/woyin/rdtools-oss:latest        # latest verified build from the default branch
 ```
 
-Available tags right now: `0.1.0`, `0.1`, `sha-ecbcc47`, `master` and `latest`. The first release `v0.1.0` was published on 2026-12-26; release notes: <https://github.com/woyin/RDTools/releases/tag/v0.1.0>.
+Available tags right now: `0.1.1`, `0.1` (latest 0.1.x, i.e. 0.1.1), `sha-807ca12`, `0.1.0`, `sha-ecbcc47`, `master` and `latest`. `v0.1.0` (2026-12-26, commit `ecbcc47`) and patch release `v0.1.1` (2026-12-26, commit `807ca12`) are both published; release notes: <https://github.com/woyin/RDTools/releases/tag/v0.1.0> and <https://github.com/woyin/RDTools/releases/tag/v0.1.1>. `v0.1.1` refreshes dependencies and hardens the CI merge gates; it contains no confirmed CVE/GHSA fixes and no API or database migration changes.
 
 ## Documentation and demo entry points
 
@@ -161,15 +163,15 @@ node --test .github/scripts/*.test.mjs scripts/build-oss-site.test.mjs
 
 ## Project status and boundaries
 
-- **Versions and releases**: the first release `v0.1.0` was published on 2026-12-26 ([GitHub Release](https://github.com/woyin/RDTools/releases/tag/v0.1.0), tag pointing at commit `ecbcc47`); [CHANGELOG.md](CHANGELOG.md) records its changes. Future `vX.Y.Z` tags trigger the version image and Release workflows, provided the tagged commit has already passed `CI` on the default branch (see [docs/ci.md](docs/ci.md)).
-- **Container image**: workflows always publish to `ghcr.io/woyin/rdtools-oss`; the package is now Public and anonymous pulls work (see "Container image (GHCR)" above). Available tags right now: `0.1.0`, `0.1`, `sha-ecbcc47`, `master` and `latest`; images are published for `linux/amd64` only. A package first published from a personal account starts private and does not inherit repository visibility; anonymous pulls only work after the owner switches it to Public (see [deploy/README.md](deploy/README.md)).
+- **Versions and releases**: `v0.1.0` (2026-12-26, commit `ecbcc47`, [GitHub Release](https://github.com/woyin/RDTools/releases/tag/v0.1.0)) is the first release; patch release `v0.1.1` (2026-12-26, commit `807ca12`, [GitHub Release](https://github.com/woyin/RDTools/releases/tag/v0.1.1)) refreshes frontend, backend and base-image dependencies and hardens the CI merge gates, and is not claimed to fix any specific vulnerability; [CHANGELOG.md](CHANGELOG.md) records both releases. Future `vX.Y.Z` tags trigger the version image and Release workflows, provided the tagged commit has already passed `CI` on the default branch (see [docs/ci.md](docs/ci.md)).
+- **Container image**: workflows always publish to `ghcr.io/woyin/rdtools-oss`; the package is now Public and anonymous pulls work (see "Container image (GHCR)" above). Available tags right now: `0.1.1`, `0.1`, `sha-807ca12`, `0.1.0`, `sha-ecbcc47`, `master` and `latest`; images are published for `linux/amd64` only. A package first published from a personal account starts private and does not inherit repository visibility; anonymous pulls only work after the owner switches it to Public (see [deploy/README.md](deploy/README.md)).
 - **Deployment**: the repository contains no real production environment, credentials or data; automatic deployment runs only after you configure your own webhook.
 - **Pages**: GitHub Pages is enabled; the documentation portal <https://woyin.github.io/RDTools/> and demo <https://woyin.github.io/RDTools/demo/> are live (anonymous 200).
 - **Data**: tests, screenshots and demo data in this repository are all synthetic.
 
 ## Delivery pipeline
 
-Every pull request runs `CI`: Go build/vet and static gates, five PostgreSQL-backed Go test shards, frontend gates and tests, Docker sandbox integration tests, the delivery image booted with the root `compose.yaml`, and three browser E2E shards. Only after `CI` passes on a push to the default branch is the image published; version tags and Releases are covered in [docs/ci.md](docs/ci.md). The repository owner comments `/merge` on a pull request to trigger the merge guard, and `.githooks/pre-push` can refuse local pushes containing commits without a successful `CI` run (`git config core.hooksPath .githooks`). Every workflow is mapped in [docs/ci.md](docs/ci.md); production rollout and rollback are in [deploy/README.md](deploy/README.md).
+Every pull request runs `CI`: Go build/vet and static gates, five PostgreSQL-backed Go test shards, frontend gates and tests, Docker sandbox integration tests, the delivery image booted with the root `compose.yaml`, and three browser E2E shards. Only after `CI` passes on a push to the default branch is the image published; version tags and Releases are covered in [docs/ci.md](docs/ci.md). The `master` ruleset `protect-master` (id `30555567`, active, scoped to `refs/heads/master` only, `bypass_actors=[]`) requires the `CI required` and `Dependency review required` checks and forbids deletion and force pushes. The repository owner comments `/merge` on a pull request to trigger the merge guard, and `.githooks/pre-push` can refuse local pushes containing commits without a successful `CI` run (`git config core.hooksPath .githooks`). Every workflow is mapped in [docs/ci.md](docs/ci.md); production rollout and rollback are in [deploy/README.md](deploy/README.md).
 
 ## Documentation index
 

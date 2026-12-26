@@ -235,7 +235,7 @@ test('dependency-review.yml has no path filter and runs both jobs plus its aggre
 });
 
 test('both aggregates evaluate trusted code only: base commit on pull requests, current commit otherwise', () => {
-  const checkoutWith = /      - uses: actions\/checkout@v7\n        with:\n((?:          [^\n]*\n)+)/;
+  const checkoutWith = /      - uses: actions\/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+\n        with:\n((?:          [^\n]*\n)+)/;
   for (const [file, yaml] of [['ci.yml', ci], ['dependency-review.yml', dep]]) {
     const block = jobBlock(yaml, 'required');
     const checkout = checkoutWith.exec(block);

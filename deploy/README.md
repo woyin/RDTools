@@ -13,12 +13,14 @@
 GHCR 包的可见性不继承仓库：个人账户首次发布的包默认是 private，匿名拉取会失败。仓库所有者已把 `ghcr.io/woyin/rdtools-oss` 的 visibility 改为 Public，因此现在可以匿名拉取（已实测，单平台 `linux/amd64`；`arm64` 需模拟运行）：
 
 ```sh
+docker pull ghcr.io/woyin/rdtools-oss:0.1.1        # 固定到补丁版 v0.1.1（提交 807ca12）
+docker pull ghcr.io/woyin/rdtools-oss:sha-807ca12   # 已验收提交 807ca12 的镜像
 docker pull ghcr.io/woyin/rdtools-oss:0.1.0        # 固定到首个发布版 v0.1.0（提交 ecbcc47）
-docker pull ghcr.io/woyin/rdtools-oss:sha-ecbcc47   # 当前已验收提交 ecbcc47 的镜像
+docker pull ghcr.io/woyin/rdtools-oss:sha-ecbcc47   # v0.1.0 对应提交 ecbcc47 的镜像
 docker pull ghcr.io/woyin/rdtools-oss:latest        # 默认分支最新通过验收的构建
 ```
 
-当前可用标签：`0.1.0`、`0.1`、`sha-ecbcc47`、`master`、`latest`。首个版本 `v0.1.0` 已于 2026-12-26 发布，发行说明见 <https://github.com/woyin/RDTools/releases/tag/v0.1.0>；生产环境建议固定到版本标签 `0.1.0` 而非 `latest`。若包被改回 private 或遇到匿名拉取限制，主机先用有 `read:packages` 权限的令牌登录一次：
+当前可用标签：`0.1.1`、`0.1`（指向最新 0.1.x，即 0.1.1）、`sha-807ca12`、`0.1.0`、`sha-ecbcc47`、`master`、`latest`。`v0.1.0`（2026-12-26，提交 `ecbcc47`）与补丁版 `v0.1.1`（2026-12-26，提交 `807ca12`）均已发布，发行说明见 <https://github.com/woyin/RDTools/releases/tag/v0.1.0> 与 <https://github.com/woyin/RDTools/releases/tag/v0.1.1>；生产环境建议固定到版本标签而非 `latest`。若包被改回 private 或遇到匿名拉取限制，主机先用有 `read:packages` 权限的令牌登录一次：
 
 ```sh
 echo "<token>" | docker login ghcr.io -u <github-user> --password-stdin
@@ -52,7 +54,7 @@ RDTOOLS_IMAGE_TAG=sha-abc1234 deploy/deploy.sh --env-file /etc/rdtools/productio
 
 重跑同一标签是幂等的：镜像标签按同一提交重建，已存在的 Release 保持不变。版本标签构建不会调用 `CD`，生产部署仍只由默认分支推送后的成功 `CI` 触发（见下文）。
 
-首个版本 `v0.1.0` 已于 2026-12-26 发布（标签 `v0.1.0` 指向提交 `ecbcc47`，Release：<https://github.com/woyin/RDTools/releases/tag/v0.1.0>），`0.1.0`、`0.1`、`sha-ecbcc47` 镜像标签可匿名拉取（单平台 `linux/amd64`）；首版变更记录见 [CHANGELOG.md](../CHANGELOG.md)。
+`v0.1.0`（2026-12-26，提交 `ecbcc47`，Release：<https://github.com/woyin/RDTools/releases/tag/v0.1.0>）为首个版本；补丁版 `v0.1.1`（2026-12-26，提交 `807ca12`，Release：<https://github.com/woyin/RDTools/releases/tag/v0.1.1>）为依赖刷新与 CI 合并门禁加固，不含经证实的 CVE/GHSA 修复条目，也不含 API 或数据库迁移变更。变更记录见 [CHANGELOG.md](../CHANGELOG.md)。
 
 首个管理员：
 
@@ -80,7 +82,7 @@ RDTOOLS_IMAGE_TAG="sha-${sha:0:7}" deploy/deploy.sh --env-file /etc/rdtools/prod
 
 ## 合并纪律
 
-当前公开仓库的 `master` 尚未启用分支保护或 ruleset（GitHub Free 的私有仓库不能开分支保护），Merge 按钮不会拦截未通过的 PR。两条替代约束：
+公开仓库的 `master` 已启用规则集 `protect-master`（id `30555567`，enforcement=active，仅作用于 `refs/heads/master`，`bypass_actors=[]`，`current_user_can_bypass=never`），要求两个必需状态检查 `CI required` 与 `Dependency review required`，并含删除保护与禁止强推（non_fast_forward）规则；未满足必需检查的 PR 不能合并，文档类改动同样走 PR。另有两条约束：
 
 - 在 PR 下评论 `/merge`（仅仓库所有者）：`Merge when green` 工作流等全部检查通过后才合并；可用 Secret `MERGE_TOKEN`（个人访问令牌）让合并自动触发后续流水线，否则工作流会自己为合并提交依次启动并等待 `CI`、`Container image` 和 `CD`：默认令牌发起的运行不会再联动后续工作流，所以这两级由守卫带上传入的 `commit` 手动触发，镜像工作流会先核对这次提交确有成功的 `CI`。
 - 本地克隆执行一次 `git config core.hooksPath .githooks`：之后向 `master` 的推送若包含任何没有成功 `CI` 运行的提交会被拒绝。紧急情况用 `PUSH_UNVERIFIED=1 git push` 明确绕过。
